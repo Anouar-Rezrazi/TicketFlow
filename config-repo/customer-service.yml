@@ -1,0 +1,7 @@
+# Served to the application named "customer-service" only.
+ticketflow:
+  # Read by GET /api/config/message (TP3) and GET /api/customers/config-demo.
+  # Change it, then POST /actuator/refresh.
+  message: "Bienvenue dans TicketFlow - configuration v1"
+  demo:
+    message: "Hello from the Config Server"

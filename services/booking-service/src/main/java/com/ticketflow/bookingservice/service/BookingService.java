@@ -1,0 +1,74 @@
+package com.ticketflow.bookingservice.service;
+
+import com.ticketflow.bookingservice.client.EventClient;
+import com.ticketflow.bookingservice.dto.BookingRequest;
+import com.ticketflow.bookingservice.dto.EventResponse;
+import com.ticketflow.bookingservice.entities.Booking;
+import com.ticketflow.bookingservice.exceptions.BookingNotFoundException;
+import com.ticketflow.bookingservice.exceptions.EventNotAvailableException;
+import com.ticketflow.bookingservice.exceptions.EventServiceUnavailableException;
+import com.ticketflow.bookingservice.repos.BookingRepo;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional
+public class BookingService {
+
+    private final BookingRepo repo;
+    private final EventClient eventClient;
+
+    public BookingService(BookingRepo repo, EventClient eventClient) {
+        this.repo = repo;
+        this.eventClient = eventClient;
+    }
+
+    /**
+     * Creates a booking after verifying the event exists and is PUBLISHED
+     * via OpenFeign (TP4). If event-service is down, the fallback returns null
+     * and we throw EventServiceUnavailableException → 503 (TP5).
+     */
+    public Booking create(BookingRequest request) {
+        EventResponse event = eventClient.getEvent(request.eventId());
+
+        // TP5: fallback returns null when event-service is unreachable or circuit is open
+        if (event == null) {
+            throw new EventServiceUnavailableException();
+        }
+
+        // TP4: validate the event is in a bookable state
+        if (!"PUBLISHED".equals(event.status())) {
+            throw new EventNotAvailableException(
+                    "Event " + request.eventId() + " is not available for booking (status: " + event.status() + ")");
+        }
+
+        Booking booking = new Booking(request.eventId(), request.customerId(), request.seats());
+        booking.confirm();
+        return repo.save(booking);
+    }
+
+    @Transactional(readOnly = true)
+    public Booking get(Long id) {
+        return repo.findById(id).orElseThrow(() -> new BookingNotFoundException(id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Booking> listByCustomer(Long customerId) {
+        return repo.findByCustomerIdOrderByCreatedAtDesc(customerId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Booking> listByEvent(Long eventId) {
+        return repo.findByEventIdOrderByCreatedAtDesc(eventId);
+    }
+
+    /**
+     * Looks up the event title via OpenFeign. Returns null if event-service
+     * is unreachable (graceful degradation — TP5).
+     */
+    public String getEventTitle(Long eventId) {
+        EventResponse event = eventClient.getEvent(eventId);
+        return event != null ? event.title() : null;
+    }
+}

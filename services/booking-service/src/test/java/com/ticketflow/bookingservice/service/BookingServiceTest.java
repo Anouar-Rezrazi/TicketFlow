@@ -1,0 +1,78 @@
+package com.ticketflow.bookingservice.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+import com.ticketflow.bookingservice.client.EventClient;
+import com.ticketflow.bookingservice.dto.BookingRequest;
+import com.ticketflow.bookingservice.dto.EventResponse;
+import com.ticketflow.bookingservice.entities.Booking;
+import com.ticketflow.bookingservice.entities.BookingStatus;
+import com.ticketflow.bookingservice.exceptions.EventNotAvailableException;
+import com.ticketflow.bookingservice.exceptions.EventServiceUnavailableException;
+import com.ticketflow.bookingservice.repos.BookingRepo;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class BookingServiceTest {
+
+    @Mock
+    BookingRepo repo;
+
+    @Mock
+    EventClient eventClient;
+
+    @InjectMocks
+    BookingService service;
+
+    private final BookingRequest request = new BookingRequest(1L, 100L, 2);
+
+    private EventResponse publishedEvent() {
+        return new EventResponse(1L, "Concert", "Casablanca",
+                Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 500, "PUBLISHED");
+    }
+
+    private EventResponse draftEvent() {
+        return new EventResponse(1L, "Concert", "Casablanca",
+                Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 500, "DRAFT");
+    }
+
+    @Test
+    void createBookingForPublishedEvent() {
+        when(eventClient.getEvent(1L)).thenReturn(publishedEvent());
+        when(repo.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Booking booking = service.create(request);
+
+        assertThat(booking.getEventId()).isEqualTo(1L);
+        assertThat(booking.getCustomerId()).isEqualTo(100L);
+        assertThat(booking.getSeats()).isEqualTo(2);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+    }
+
+    @Test
+    void rejectsBookingForDraftEvent() {
+        when(eventClient.getEvent(1L)).thenReturn(draftEvent());
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(EventNotAvailableException.class);
+    }
+
+    /** TP5: when event-service is down, the fallback returns null → 503. */
+    @Test
+    void throwsWhenEventServiceIsUnavailable() {
+        when(eventClient.getEvent(1L)).thenReturn(null);
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(EventServiceUnavailableException.class);
+    }
+}

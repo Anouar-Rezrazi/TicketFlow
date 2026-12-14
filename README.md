@@ -39,7 +39,7 @@ All six currently implemented microservices are wired into the parent Maven buil
 | `booking-service` | Booking creation & event lookup (seat locking planned) | Spring Web, JPA, PostgreSQL, Flyway, OpenFeign, Resilience4J | Done (core) |
 | `payment-service` | Simulated payment provider (random failures) | Resilience4J | Planned |
 | `notification-service` | Confirmation emails/SMS | Kafka consumer | Planned |
-| `web-frontend` | Event catalog and customer booking journey | Angular | Planned |
+| `web-frontend` | Event catalog, customer booking journey, organiser back-office | Angular 22, nginx | In progress (see [`web-frontend/README.md`](web-frontend/README.md)) |
 | `ai-assistant-service` | Read-only assistant via Telegram | Cloud AI provider + Telegram Bot API (to be confirmed) | Planned |
 
 ## Roadmap
@@ -77,7 +77,7 @@ Each step is developed on a `feature/step-XX-...` branch and frozen with a `step
 | `step-26-docs-demo` | Documentation and demo | Planned |
 
 To follow a lesson, check out its tag: `git checkout step-01-customer-service`.
-Start order with Docker Compose is handled for you: `config-server`, `discovery-server`, then the business services (`customer-service`, `event-service`, `booking-service`, `api-gateway`).
+Start order with Docker Compose is handled for you: `config-server`, `discovery-server`, then the business services (`customer-service`, `event-service`, `booking-service`, `api-gateway`), then `web-frontend` (http://localhost:4200).
 
 ## Tech stack
 
@@ -97,7 +97,7 @@ its own `README.md`.
 
 ## Getting started
 
-Prerequisites: JDK 21, Maven (or the included wrapper), Docker.
+Prerequisites: JDK 21, Maven (or the included wrapper), Docker. Node.js 24+ only to work on `web-frontend` outside Docker.
 
     git clone https://github.com/<your-user>/ticketflow.git
     cd ticketflow

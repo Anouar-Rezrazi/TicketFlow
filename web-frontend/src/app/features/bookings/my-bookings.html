@@ -1,0 +1,41 @@
+<header class="page-head">
+  <p class="eyebrow">Your account</p>
+  <h1>My bookings</h1>
+</header>
+
+@if (!session.hasProfile()) {
+  <div class="empty">
+    <h2>No profile on this device</h2>
+    <p>Create a customer profile, or enter your customer number, to see your bookings.</p>
+    <a class="btn btn--primary" routerLink="/profile" [queryParams]="{ returnUrl: '/bookings' }">Go to profile</a>
+  </div>
+} @else if (error(); as err) {
+  <tf-error-panel [error]="err" (retry)="load()" />
+} @else if (loading()) {
+  <tf-loading label="Loading your bookings…" />
+} @else if (bookings().length === 0) {
+  <div class="empty">
+    <h2>No bookings yet</h2>
+    <p>When you book seats, they show up here.</p>
+    <a class="btn btn--primary" routerLink="/events">Browse events</a>
+  </div>
+} @else {
+  <ul class="booking-list" role="list">
+    @for (b of bookings(); track b.id) {
+      <li>
+        <a class="booking-row" [routerLink]="['/bookings', b.id]">
+          <span class="booking-row__main">
+            <span class="booking-row__title">{{ b.eventTitle ?? 'Event #' + b.eventId }}</span>
+            <span class="booking-row__meta">
+              Booking #{{ b.id }} · {{ b.seats }} {{ b.seats === 1 ? 'seat' : 'seats' }} · booked {{ b.createdAt | date: 'd MMM y' }}
+            </span>
+          </span>
+          <tf-status-badge [status]="b.status" />
+        </a>
+      </li>
+    }
+  </ul>
+  @if (missingTitles()) {
+    <p class="hint">Some event names could not be loaded right now. Your bookings are not affected.</p>
+  }
+}

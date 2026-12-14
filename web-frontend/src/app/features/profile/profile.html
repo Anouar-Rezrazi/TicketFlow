@@ -1,0 +1,94 @@
+<header class="page-head">
+  <p class="eyebrow">Your account</p>
+  <h1>{{ editing() ? 'Your profile' : 'Create your profile' }}</h1>
+  @if (!editing()) {
+    <p class="lede">We need a few details to hold seats in your name.</p>
+  }
+</header>
+
+@if (session.loading() && !session.customer()) {
+  <tf-loading label="Loading your profile…" />
+} @else if (session.error(); as err) {
+  <tf-error-panel [error]="err" (retry)="session.refresh()" />
+} @else {
+  <div class="split">
+    <section class="panel" aria-labelledby="form-title">
+      <h2 id="form-title" class="panel__title">
+        {{ editing() ? 'Customer #' + session.customer()!.id : 'Your details' }}
+      </h2>
+
+      <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+        <div class="field-row">
+          <div class="field">
+            <label for="firstName">First name</label>
+            <input id="firstName" formControlName="firstName" autocomplete="given-name"
+                   [attr.aria-invalid]="fieldError('firstName') ? true : null" aria-describedby="firstName-error" />
+            <p id="firstName-error" class="field__error">{{ fieldError('firstName') }}</p>
+          </div>
+          <div class="field">
+            <label for="lastName">Last name</label>
+            <input id="lastName" formControlName="lastName" autocomplete="family-name"
+                   [attr.aria-invalid]="fieldError('lastName') ? true : null" aria-describedby="lastName-error" />
+            <p id="lastName-error" class="field__error">{{ fieldError('lastName') }}</p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" formControlName="email" autocomplete="email" spellcheck="false"
+                 [attr.aria-invalid]="fieldError('email') ? true : null" aria-describedby="email-error" />
+          <p id="email-error" class="field__error">{{ fieldError('email') }}</p>
+        </div>
+        <div class="field">
+          <label for="phone">Phone <span class="muted">(optional)</span></label>
+          <input id="phone" type="tel" formControlName="phone" autocomplete="tel" />
+        </div>
+
+        @if (saveError(); as err) {
+          <tf-error-panel [error]="err" [retryable]="false" />
+        }
+
+        <div class="actions">
+          <button type="submit" class="btn btn--primary" [disabled]="saving()">
+            {{ saving() ? 'Saving…' : editing() ? 'Save changes' : 'Create profile' }}
+          </button>
+          @if (savedAt() && !form.dirty) {
+            <span class="saved" role="status">Saved</span>
+          }
+        </div>
+      </form>
+    </section>
+
+    <aside class="side-stack">
+      @if (editing()) {
+        <section class="panel panel--quiet" aria-labelledby="device-title">
+          <h2 id="device-title" class="panel__title">On this device</h2>
+          <p>Your customer number is <strong>{{ session.customer()!.id }}</strong>. Use it to find your bookings on another device.</p>
+          <div class="actions">
+            <a class="btn btn--ghost" routerLink="/bookings">My bookings</a>
+            <button type="button" class="btn btn--ghost" (click)="signOut()">Forget this profile</button>
+          </div>
+        </section>
+      } @else {
+        <section class="panel panel--quiet" aria-labelledby="lookup-title">
+          <h2 id="lookup-title" class="panel__title">Already have a profile?</h2>
+          <form (submit)="$event.preventDefault(); lookup()" novalidate>
+            <div class="field">
+              <label for="lookup">Customer number</label>
+              <input id="lookup" inputmode="numeric" autocomplete="off" placeholder="e.g. 12"
+                     [value]="lookupId()" (input)="onLookupInput($event)"
+                     [attr.aria-invalid]="lookupError() ? true : null" aria-describedby="lookup-error" />
+              <p id="lookup-error" class="field__error" aria-live="polite">{{ lookupError() }}</p>
+            </div>
+            <button type="submit" class="btn btn--ghost" [disabled]="lookingUp()">
+              {{ lookingUp() ? 'Looking up…' : 'Use this profile' }}
+            </button>
+          </form>
+        </section>
+      }
+      <p class="hint">
+        Sign-in is not available yet (planned with Keycloak, step 08). Until then this device
+        simply remembers your customer number.
+      </p>
+    </aside>
+  </div>
+}

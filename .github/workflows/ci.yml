@@ -17,3 +17,21 @@ jobs:
           cache: maven
       - name: Build and test
         run: ./mvnw -B -ntp verify
+
+  web-frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web-frontend/package-lock.json
+      - run: npm ci
+      - name: Unit tests
+        run: npm test -- --watch=false
+      - name: Production build
+        run: npm run build

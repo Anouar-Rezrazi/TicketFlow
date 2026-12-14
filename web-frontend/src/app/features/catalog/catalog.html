@@ -1,0 +1,70 @@
+<header class="page-head">
+  <p class="eyebrow">What's on</p>
+  <h1>Find your next night out</h1>
+  <p class="lede">Concerts, talks and shows open for booking. Pick an event, choose your seats, and you're in.</p>
+</header>
+
+<section class="filters" aria-label="Filter events">
+  <div class="field field--grow">
+    <label for="search">Search</label>
+    <input id="search" type="search" placeholder="Title, venue or keyword" autocomplete="off"
+           [value]="query()" (input)="onSearch($event)" />
+  </div>
+  <div class="field">
+    <label for="venue">Venue</label>
+    <select id="venue" [value]="venue()" (change)="onVenue($event)">
+      <option value="">All venues</option>
+      @for (v of venues(); track v) {
+        <option [value]="v">{{ v }}</option>
+      }
+    </select>
+  </div>
+</section>
+
+@if (error(); as err) {
+  <tf-error-panel [error]="err" (retry)="load()" />
+} @else if (loading()) {
+  <tf-loading label="Loading events…" />
+} @else {
+  <p class="result-count" aria-live="polite">
+    {{ visible().length }} {{ visible().length === 1 ? 'event' : 'events' }}
+    @if (filtered()) {
+      <button type="button" class="link-btn" (click)="clearFilters()">Clear filters</button>
+    }
+  </p>
+
+  @if (visible().length === 0) {
+    <div class="empty">
+      @if (filtered()) {
+        <h2>No events match</h2>
+        <p>Try another keyword or venue.</p>
+        <button type="button" class="btn btn--ghost" (click)="clearFilters()">Show all events</button>
+      } @else {
+        <h2>Nothing on sale yet</h2>
+        <p>New events appear here as soon as an organiser publishes them.</p>
+      }
+    </div>
+  } @else {
+    <ul class="ticket-grid" role="list">
+      @for (e of visible(); track e.id) {
+        <li>
+          <a class="ticket" [routerLink]="['/events', e.id]">
+            <div class="ticket__stub" aria-hidden="true">
+              <span class="ticket__month">{{ e.startsAt | date: 'MMM' }}</span>
+              <span class="ticket__day">{{ e.startsAt | date: 'd' }}</span>
+              <span class="ticket__weekday">{{ e.startsAt | date: 'EEE' }}</span>
+            </div>
+            <div class="ticket__body">
+              <h2 class="ticket__title">{{ e.title }}</h2>
+              <p class="ticket__meta">
+                <span class="visually-hidden">{{ e.startsAt | date: 'fullDate' }}, </span>
+                {{ e.startsAt | date: 'shortTime' }} · {{ e.venue }}
+              </p>
+              <p class="ticket__price">{{ e.price | price }}</p>
+            </div>
+          </a>
+        </li>
+      }
+    </ul>
+  }
+}

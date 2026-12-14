@@ -1,0 +1,75 @@
+/**
+ * TypeScript contracts for the TicketFlow REST APIs, as exposed through the API gateway.
+ * Keep them aligned with the Java records in services/*\/dto (see web-frontend/README.md).
+ * Instants are ISO-8601 strings in UTC; BigDecimal prices arrive as JSON numbers.
+ */
+
+// event-service: EventStatus, EventRequest, EventResponse
+export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED';
+
+export interface EventRequest {
+  title: string;
+  description: string | null;
+  venue: string;
+  startsAt: string;
+  price: number;
+  capacity: number;
+}
+
+export interface EventResponse {
+  id: number;
+  title: string;
+  description: string | null;
+  venue: string;
+  startsAt: string;
+  price: number;
+  capacity: number;
+  status: EventStatus;
+  createdAt: string;
+}
+
+// customer-service: CustomerRequest, CustomerResponse
+export interface CustomerRequest {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+}
+
+export interface CustomerResponse {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  createdAt: string;
+}
+
+// booking-service: BookingStatus, BookingRequest, BookingResponse
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED';
+
+export interface BookingRequest {
+  eventId: number;
+  customerId: number;
+  seats: number;
+}
+
+export interface BookingResponse {
+  id: number;
+  eventId: number;
+  customerId: number;
+  seats: number;
+  status: BookingStatus;
+  /** Null when booking-service could not reach event-service (graceful degradation). */
+  eventTitle: string | null;
+  createdAt: string;
+}
+
+/** RFC 9457 error body returned by every business service. */
+export interface ProblemDetail {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+  instance?: string;
+}

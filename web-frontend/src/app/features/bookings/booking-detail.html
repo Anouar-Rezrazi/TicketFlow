@@ -1,0 +1,79 @@
+<a class="back-link" routerLink="/bookings">← My bookings</a>
+
+@if (error(); as err) {
+  <tf-error-panel [error]="err" [retryable]="err.kind !== 'not-found'" (retry)="load()" />
+} @else if (loading()) {
+  <tf-loading label="Loading booking…" />
+} @else if (booking(); as b) {
+  @if (justCreated()) {
+    <div class="notice" data-tone="ok" role="status">
+      <div class="notice__body">
+        <p class="notice__title">You're booked</p>
+        <p>Keep your booking number <strong>#{{ b.id }}</strong>; it identifies your seats.</p>
+      </div>
+    </div>
+  }
+
+  <article class="stub">
+    <header class="stub__head">
+      <div>
+        <p class="eyebrow">Booking #{{ b.id }}</p>
+        <h1 class="stub__title">{{ title() ?? 'Event #' + b.eventId }}</h1>
+      </div>
+      <tf-status-badge [status]="b.status" />
+    </header>
+
+    @if (!title()) {
+      <p class="hint">Event details are temporarily unavailable. Your booking itself is not affected.</p>
+    }
+
+    <dl class="facts facts--stub">
+      @if (event(); as e) {
+        <div>
+          <dt>When</dt>
+          <dd><time [attr.datetime]="e.startsAt">{{ e.startsAt | date: 'EEE d MMM y' }} at {{ e.startsAt | date: 'shortTime' }}</time></dd>
+        </div>
+        <div>
+          <dt>Where</dt>
+          <dd>{{ e.venue }}</dd>
+        </div>
+      }
+      <div>
+        <dt>Seats</dt>
+        <dd>{{ b.seats }}</dd>
+      </div>
+      @if (total() !== null) {
+        <div>
+          <dt>Total</dt>
+          <dd>{{ total() | price }}</dd>
+        </div>
+      }
+      <div>
+        <dt>Booked on</dt>
+        <dd>{{ b.createdAt | date: 'd MMM y' }}, {{ b.createdAt | date: 'shortTime' }}</dd>
+      </div>
+    </dl>
+
+    <section class="stub__status" aria-labelledby="status-title">
+      <h2 id="status-title" class="panel__title">Status</h2>
+      @switch (b.status) {
+        @case ('PENDING') {
+          <p>Your seats are held while the payment is processed. This page shows the result once it arrives.</p>
+          <button type="button" class="btn btn--ghost" (click)="load()">Refresh status</button>
+        }
+        @case ('CONFIRMED') {
+          <p>Your seats are confirmed.</p>
+        }
+        @case ('CANCELLED') {
+          <p>This booking was cancelled and its seats were released.</p>
+        }
+      }
+      <p class="hint">Simulated payment is not wired in yet (payment-service, step 13): bookings are confirmed as soon as they are created.</p>
+    </section>
+
+    <footer class="stub__foot">
+      <a class="btn btn--ghost" [routerLink]="['/events', b.eventId]">View event</a>
+      <a class="btn btn--primary" routerLink="/events">Browse more events</a>
+    </footer>
+  </article>
+}

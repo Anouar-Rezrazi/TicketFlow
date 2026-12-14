@@ -1,0 +1,83 @@
+# web-frontend
+
+Angular single-page app for TicketFlow: the public catalogue, the customer booking journey and
+a first organiser back-office (RF-08, roadmap steps 23–25).
+
+## Role and dependencies
+
+| | |
+|---|---|
+| Framework | Angular 22 (standalone components, signals, zoneless), TypeScript 6 |
+| Talks to | `api-gateway` only, under `/api` on the app's own origin |
+| Runtime image | `nginxinc/nginx-unprivileged` (non-root, port 8080) |
+| Tests | Vitest via `ng test` |
+
+The browser never calls a service directly. `ng serve` proxies `/api` to the gateway
+(`proxy.conf.json`), and in Docker nginx does the same (`nginx.conf`). Because the app and the API share an
+origin, the gateway needs no CORS rules.
+
+## Views
+
+| Route | View | Calls |
+|---|---|---|
+| `/events` | Catalogue: published events, venue filter (server), text search (browser) | `GET /api/events[?venue=]` |
+| `/events/:id` | Event detail, availability and booking form | `GET /api/events/{id}`, `GET /api/bookings?eventId=`, `POST /api/bookings` |
+| `/bookings` | My bookings | `GET /api/bookings?customerId=` |
+| `/bookings/:id` | Booking status | `GET /api/bookings/{id}`, `GET /api/events/{id}` |
+| `/profile` | Create/update profile, or reuse one by customer number | `POST/PUT/GET /api/customers` |
+| `/admin/events` | Back-office list: publish, close | `GET /api/events`, `POST /api/events/{id}/publish\|close` |
+| `/admin/events/new`, `/admin/events/:id/edit` | Event form | `POST /api/events`, `PUT /api/events/{id}` |
+
+## Run it
+
+With the back end running (Docker Compose or `mvn spring-boot:run` per service), from this folder:
+
+    npm ci
+    npm start            # http://localhost:4200, /api proxied to http://localhost:8080
+
+Everything through Docker Compose, from the repository root:
+
+    docker compose --env-file infra/.env -f infra/docker-compose.yml up --build
+    # app: http://localhost:4200
+
+## Test and build
+
+    npm test -- --watch=false   # unit tests (contracts, error mapping, session, dates)
+    npm run build               # production bundle in dist/web-frontend/browser
+
+CI runs both on every push and pull request (`.github/workflows/ci.yml`, job `web-frontend`).
+
+## Design decisions
+
+- **API contracts**: `src/app/core/api/models.ts` mirrors the Java DTO records. Change them together.
+  When `/api/v1` and OpenAPI land (step 07), generate this file from the spec instead.
+- **Errors**: every service answers with RFC 9457 `ProblemDetail`. `toApiError` turns it into a message a
+  person can act on: offline, unavailable (502/503/504, circuit breaker open), not found, conflict (409),
+  invalid (400). Pages show it with a retry button where retrying is safe.
+- **Degraded mode (RF-12)**: when `event-service` is down, `booking-service` still answers with a null
+  event title. The UI keeps listing bookings and says that names are temporarily missing.
+- **No blind retry on booking creation**: `POST /api/bookings` is not idempotent yet, so after a timeout the UI
+  sends the user to "My bookings" before they try again, instead of offering a one-click retry.
+- **Correlation id**: every request carries an `X-Correlation-Id` header, ready for gateway and service logs
+  (observability step 18).
+- **Accessibility**: keyboard-usable, skip link, labelled fields, errors tied to inputs with
+  `aria-describedby`, status text never conveyed by color alone, reduced-motion support.
+
+## Known limits (waiting on the back end)
+
+These are deliberate stopgaps. Each one goes away when the matching back-end step lands.
+
+| Limit | Why | Removed by |
+|---|---|---|
+| No sign-in: the device remembers a customer number in `localStorage` | No identity provider yet | step-08 security (Keycloak) |
+| The back-office is reachable by anyone | Roles must be enforced server-side | step-08 security |
+| Remaining seats are computed by adding up bookings in the browser, as an indication only | `event-service` exposes no availability; the server does not check capacity yet | seat locking in booking-service (step 11 follow-up) |
+| Drafts and closed events appear in the back-office only if created or opened in this browser | `GET /api/events` returns only PUBLISHED events | an organiser listing endpoint |
+| Bookings are `CONFIRMED` immediately; the "awaiting payment" state is ready in the UI but never shown | No payment-service yet | step-13 payment, step-15 saga |
+| Prices are shown in EUR | The API sends amounts without a currency | `APP_CONFIG.currency` in `core/api/api-config.ts` |
+
+## Exercises
+
+1. Add pagination to the catalogue once step-09 adds it to `GET /api/events`.
+2. Show the `X-Correlation-Id` of a failed request in the error panel, so a user can quote it.
+3. When payment-service exists, poll `GET /api/bookings/{id}` on the status page while the booking is `PENDING`.

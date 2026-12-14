@@ -9,8 +9,8 @@ this service only manages the business profile.
 
 ## Overview
 - **Port:** 8081
-- **Database:** H2 in-memory (recreated on every start)
-- **Depends on:** `discovery-server` (8761), only to register itself; the API works without it
+- **Database:** PostgreSQL (`ticketflow_customers`), schema managed by Flyway (`db/migration/V1__init.sql`)
+- **Depends on:** `customer-db` (PostgreSQL), `discovery-server` (8761) for registration, `config-server` (8888, optional)
 
 | Method | Path | Description |
 |---|---|---|
@@ -61,12 +61,14 @@ and look for `CUSTOMER-SERVICE` on http://localhost:8761 (up to ~30 s).
       -d '{"firstName":"Sara","lastName":"Idrissi","email":"sara@example.com"}'
 
 ## Run with Docker
-    docker compose -f infra/docker-compose.yml up --build customer-service
+Copy `infra/.env.example` to `infra/.env` and set `POSTGRES_PASSWORD`, then run:
+
+    docker compose --env-file infra/.env -f infra/docker-compose.yml up --build customer-service
 
 ## Run the tests
     ./mvnw -pl services/customer-service test
 
-Tests run with `eureka.client.enabled=false`, so no registry is needed.
+Tests run with `eureka.client.enabled=false` and Testcontainers PostgreSQL (requires Docker), so no registry or manual database setup is needed.
 
 ## Exercise
 1. Add a `GET /api/customers?email=...` search endpoint with a test.

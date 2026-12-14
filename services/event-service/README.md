@@ -12,8 +12,8 @@ It also shows a small **life cycle** (state machine) enforced by the domain obje
 
 ## Overview
 - **Port:** 8082
-- **Database:** H2 in-memory (recreated on every start)
-- **Depends on:** `discovery-server` (8761), only to register itself; the API works without it
+- **Database:** PostgreSQL (`ticketflow_events`), schema managed by Flyway (`db/migration/V1__init.sql`)
+- **Depends on:** `event-db` (PostgreSQL), `discovery-server` (8761) for registration, `config-server` (8888, optional)
 
 | Method | Path | Description |
 |---|---|---|
@@ -79,12 +79,14 @@ With discovery-server, event-service and api-gateway running, wait about 30 s an
 The gateway discovered `event-service` on its own and created the route `/event-service/**`.
 
 ## Run with Docker
-    docker compose -f infra/docker-compose.yml up --build event-service
+Copy `infra/.env.example` to `infra/.env` and set `POSTGRES_PASSWORD`, then run:
+
+    docker compose --env-file infra/.env -f infra/docker-compose.yml up --build event-service
 
 ## Run the tests
     ./mvnw -pl services/event-service test
 
-Tests run with `eureka.client.enabled=false`, so no registry is needed.
+Tests run with `eureka.client.enabled=false` and Testcontainers PostgreSQL (requires Docker), so no registry or manual database setup is needed.
 
 ## Exercise
 1. Start the three services and open http://localhost:8761. Which names appear? Call

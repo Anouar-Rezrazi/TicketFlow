@@ -1,0 +1,116 @@
+<a class="back-link" routerLink="/events">← All events</a>
+
+@if (error(); as err) {
+  <tf-error-panel [error]="err" [retryable]="err.kind !== 'not-found'" (retry)="load()" />
+} @else if (loading()) {
+  <tf-loading label="Loading event…" />
+} @else if (event(); as e) {
+  <div class="detail">
+    <article class="detail__main">
+      <header class="page-head page-head--tight">
+        <p class="eyebrow">
+          <time [attr.datetime]="e.startsAt">{{ e.startsAt | date: 'EEEE d MMMM y' }}</time>
+        </p>
+        <h1>{{ e.title }}</h1>
+        @if (e.status !== 'PUBLISHED') {
+          <tf-status-badge [status]="e.status" />
+        }
+      </header>
+
+      <dl class="facts">
+        <div>
+          <dt>When</dt>
+          <dd>{{ e.startsAt | date: 'EEE d MMM y' }} at {{ e.startsAt | date: 'shortTime' }}</dd>
+        </div>
+        <div>
+          <dt>Where</dt>
+          <dd>{{ e.venue }}</dd>
+        </div>
+        <div>
+          <dt>Price</dt>
+          <dd>{{ e.price | price }} <span class="muted">per seat</span></dd>
+        </div>
+        <div>
+          <dt>Availability</dt>
+          <dd>
+            @if (availabilityLoading()) {
+              <span class="muted">Checking…</span>
+            } @else if (remaining() === null) {
+              <span class="muted">{{ e.capacity }} seats in total · live availability unavailable</span>
+            } @else if (soldOut()) {
+              Sold out
+            } @else {
+              {{ remaining() }} of {{ e.capacity }} seats left
+            }
+          </dd>
+        </div>
+      </dl>
+
+      @if (e.description) {
+        <div class="prose">
+          <h2 class="visually-hidden">About this event</h2>
+          <p>{{ e.description }}</p>
+        </div>
+      }
+    </article>
+
+    <aside class="detail__side" aria-labelledby="book-title">
+      <div class="panel">
+        <h2 id="book-title" class="panel__title">Book seats</h2>
+
+        @if (!bookable()) {
+          <p class="muted">
+            @if (e.status === 'DRAFT') {
+              This event is not on sale yet.
+            } @else if (e.status === 'CLOSED') {
+              Bookings for this event are closed.
+            } @else {
+              This event has already taken place.
+            }
+          </p>
+        } @else if (soldOut()) {
+          <p class="muted">All seats are taken.</p>
+        } @else if (!session.hasProfile()) {
+          <p>Create your customer profile to book. It takes a few seconds.</p>
+          <a class="btn btn--primary btn--block" routerLink="/profile" [queryParams]="{ returnUrl: profileLink() }">Create profile</a>
+          <p class="hint">Already have one? <a routerLink="/profile" [queryParams]="{ returnUrl: profileLink() }">Use your customer number</a>.</p>
+        } @else {
+          <form (submit)="$event.preventDefault(); book()" novalidate>
+            <div class="field">
+              <label for="seats">Seats</label>
+              <div class="stepper">
+                <button type="button" class="stepper__btn" (click)="step(-1)" [disabled]="seats() <= 1 || submitting()" aria-label="One seat fewer">−</button>
+                <input id="seats" type="number" inputmode="numeric" min="1" [attr.max]="remaining()"
+                       [value]="seats()" (input)="onSeats($event)" [disabled]="submitting()"
+                       [attr.aria-invalid]="seatsError() ? true : null" aria-describedby="seats-error" />
+                <button type="button" class="stepper__btn" (click)="step(1)"
+                        [disabled]="submitting() || (remaining() !== null && seats() >= remaining()!)" aria-label="One seat more">+</button>
+              </div>
+              <p id="seats-error" class="field__error" aria-live="polite">{{ seatsError() }}</p>
+            </div>
+
+            <div class="total">
+              <span>Total</span>
+              <strong>{{ total() | price }}</strong>
+            </div>
+
+            @if (bookingError(); as bErr) {
+              <!-- No retry shortcut: creating a booking is not idempotent yet, so a blind retry
+                   after a timeout could book twice. The user re-submits knowingly. -->
+              <tf-error-panel [error]="bErr" [retryable]="false" />
+              @if (bErr.kind === 'unavailable' || bErr.kind === 'offline') {
+                <p class="hint">Before trying again, check <a routerLink="/bookings">your bookings</a>: the request may have gone through.</p>
+              }
+            }
+
+            <button type="submit" class="btn btn--primary btn--block" [disabled]="!!seatsError() || submitting()">
+              {{ submitting() ? 'Booking…' : 'Book now' }}
+            </button>
+            <p class="hint">Booking as {{ session.displayName() ?? 'customer #' + session.customerId() }}.
+              <a routerLink="/profile">Not you?</a></p>
+          </form>
+        }
+      </div>
+    </aside>
+  </div>
+}

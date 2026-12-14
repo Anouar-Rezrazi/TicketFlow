@@ -1,0 +1,109 @@
+<header class="page-head page-head--row">
+  <div>
+    <p class="eyebrow">Back office</p>
+    <h1>Events</h1>
+  </div>
+  <a class="btn btn--primary" routerLink="/admin/events/new">New event</a>
+</header>
+
+<div class="notice" data-tone="info">
+  <div class="notice__body">
+    <p class="notice__title">Open to everyone for now</p>
+    <p>Organiser roles arrive with Keycloak (step 08). Until then these actions are not protected, so use this page in development only.</p>
+  </div>
+</div>
+
+<div class="toolbar">
+  <div class="segmented" role="group" aria-label="Filter by status">
+    @for (f of filters; track f.value) {
+      <button type="button" class="segmented__btn" [attr.aria-pressed]="filter() === f.value" (click)="setFilter(f.value)">
+        {{ f.label }} <span class="segmented__count">{{ counts()[f.value] }}</span>
+      </button>
+    }
+  </div>
+
+  <form class="inline-form" (submit)="$event.preventDefault(); openById()" novalidate>
+    <label for="open-id" class="visually-hidden">Event number</label>
+    <input id="open-id" inputmode="numeric" placeholder="Event #" autocomplete="off"
+           [value]="lookupId()" (input)="onLookupInput($event)"
+           [attr.aria-invalid]="lookupError() ? true : null" aria-describedby="open-id-error" />
+    <button type="submit" class="btn btn--ghost" [disabled]="lookingUp()">Open</button>
+  </form>
+</div>
+<p id="open-id-error" class="field__error" aria-live="polite">{{ lookupError() }}</p>
+
+@if (error(); as err) {
+  <tf-error-panel [error]="err" (retry)="load()" />
+} @else if (loading()) {
+  <tf-loading label="Loading events…" />
+} @else if (visible().length === 0) {
+  <div class="empty">
+    @if (events().length === 0) {
+      <h2>No events yet</h2>
+      <p>Create your first event. It starts as a draft, and you publish it when it is ready.</p>
+      <a class="btn btn--primary" routerLink="/admin/events/new">New event</a>
+    } @else {
+      <h2>No events in this list</h2>
+      <button type="button" class="btn btn--ghost" (click)="setFilter('ALL')">Show all</button>
+    }
+  </div>
+} @else {
+  <div class="table-wrap">
+    <table class="table">
+      <caption class="visually-hidden">Events, soonest first</caption>
+      <thead>
+        <tr>
+          <th scope="col">Event</th>
+          <th scope="col">Date</th>
+          <th scope="col" class="num">Price</th>
+          <th scope="col" class="num">Capacity</th>
+          <th scope="col">Status</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (e of visible(); track e.id) {
+          <tr>
+            <td>
+              <span class="table__title">{{ e.title }}</span>
+              <span class="table__sub">#{{ e.id }} · {{ e.venue }}</span>
+            </td>
+            <td class="nowrap">{{ e.startsAt | date: 'd MMM y' }}, {{ e.startsAt | date: 'shortTime' }}</td>
+            <td class="num">{{ e.price | price }}</td>
+            <td class="num">{{ e.capacity }}</td>
+            <td><tf-status-badge [status]="e.status" /></td>
+            <td>
+              <div class="table__actions">
+                @if (e.status !== 'CLOSED') {
+                  <a class="btn btn--small btn--ghost" [routerLink]="['/admin/events', e.id, 'edit']">Edit</a>
+                }
+                @if (e.status === 'DRAFT') {
+                  <button type="button" class="btn btn--small btn--primary" (click)="publish(e)" [disabled]="busyId() === e.id">
+                    {{ busyId() === e.id ? 'Publishing…' : 'Publish' }}
+                  </button>
+                }
+                @if (e.status === 'PUBLISHED') {
+                  <a class="btn btn--small btn--ghost" [routerLink]="['/events', e.id]">View</a>
+                  <button type="button" class="btn btn--small btn--danger" (click)="close(e)" [disabled]="busyId() === e.id">
+                    {{ busyId() === e.id ? 'Closing…' : 'Close' }}
+                  </button>
+                }
+              </div>
+            </td>
+          </tr>
+          @if (actionError()?.id === e.id) {
+            <tr class="table__error">
+              <td colspan="6">
+                <tf-error-panel [error]="actionError()!.error" [retryable]="false" />
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">
+    Drafts and closed events are listed only if they were created or opened from this browser:
+    event-service does not offer an organiser listing yet. Use “Open” with an event number to add one.
+  </p>
+}

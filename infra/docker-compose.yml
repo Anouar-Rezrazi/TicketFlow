@@ -27,6 +27,57 @@ services:
     ports:
       - "8761:8761"
 
+  customer-db:
+    image: postgres:17-alpine
+    container_name: customer-db
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ticketflow_customers
+      POSTGRES_USER: ${POSTGRES_USER:-ticketflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
+    volumes:
+      - customer-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ticketflow} -d ticketflow_customers"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  event-db:
+    image: postgres:17-alpine
+    container_name: event-db
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: ticketflow_events
+      POSTGRES_USER: ${POSTGRES_USER:-ticketflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
+    volumes:
+      - event-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ticketflow} -d ticketflow_events"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  booking-db:
+    image: postgres:17-alpine
+    container_name: booking-db
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_DB: ticketflow_bookings
+      POSTGRES_USER: ${POSTGRES_USER:-ticketflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
+    volumes:
+      - booking-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ticketflow} -d ticketflow_bookings"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   customer-service:
     build:
       context: ..
@@ -38,7 +89,12 @@ services:
       # Inside the Compose network, Eureka is reached by its service name, never by localhost
       EUREKA_URL: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URL: http://config-server:8888
+      SPRING_DATASOURCE_URL: jdbc:postgresql://customer-db:5432/ticketflow_customers
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-ticketflow}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
     depends_on:
+      customer-db:
+        condition: service_healthy
       discovery-server:
         condition: service_started
       config-server:
@@ -54,7 +110,12 @@ services:
     environment:
       EUREKA_URL: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URL: http://config-server:8888
+      SPRING_DATASOURCE_URL: jdbc:postgresql://event-db:5432/ticketflow_events
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-ticketflow}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
     depends_on:
+      event-db:
+        condition: service_healthy
       discovery-server:
         condition: service_started
       config-server:
@@ -87,8 +148,31 @@ services:
     environment:
       EUREKA_URL: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URL: http://config-server:8888
+      SPRING_DATASOURCE_URL: jdbc:postgresql://booking-db:5432/ticketflow_bookings
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-ticketflow}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
     depends_on:
+      booking-db:
+        condition: service_healthy
       discovery-server:
         condition: service_started
       config-server:
         condition: service_healthy
+
+  web-frontend:
+    build:
+      context: ../web-frontend
+    container_name: web-frontend
+    ports:
+      - "4200:8080"
+    environment:
+      # nginx serves the Angular app and forwards /api to the gateway (same origin, no CORS)
+      API_GATEWAY_URL: http://api-gateway:8080
+    depends_on:
+      api-gateway:
+        condition: service_started
+
+volumes:
+  customer-db-data:
+  event-db-data:
+  booking-db-data:

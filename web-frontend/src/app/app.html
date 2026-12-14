@@ -1,0 +1,38 @@
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="container site-header__inner">
+    <a class="brand" routerLink="/events" aria-label="TicketFlow, home">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span class="brand__name">TicketFlow</span>
+    </a>
+
+    <nav class="nav" aria-label="Main">
+      <a routerLink="/events" routerLinkActive="is-active" ariaCurrentWhenActive="page">Events</a>
+      <a routerLink="/bookings" routerLinkActive="is-active" ariaCurrentWhenActive="page">My bookings</a>
+      <a routerLink="/admin" routerLinkActive="is-active" ariaCurrentWhenActive="page">Organise</a>
+    </nav>
+
+    <a class="account" routerLink="/profile" routerLinkActive="is-active" ariaCurrentWhenActive="page">
+      @if (session.displayName(); as name) {
+        <span class="account__avatar" aria-hidden="true">{{ name.charAt(0) }}</span>
+        <span class="account__name">{{ name }}</span>
+      } @else if (session.hasProfile()) {
+        <span class="account__name">Customer #{{ session.customerId() }}</span>
+      } @else {
+        <span class="account__name">Create profile</span>
+      }
+    </a>
+  </div>
+</header>
+
+<main id="main" class="container main" tabindex="-1">
+  <router-outlet />
+</main>
+
+<footer class="site-footer">
+  <div class="container site-footer__inner">
+    <span>TicketFlow · educational ticketing platform</span>
+    <span>Payments are simulated. No real money is ever charged.</span>
+  </div>
+</footer>

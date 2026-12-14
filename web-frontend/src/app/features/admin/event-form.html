@@ -1,0 +1,87 @@
+<a class="back-link" routerLink="/admin/events">← Events</a>
+
+@if (loadError(); as err) {
+  <tf-error-panel [error]="err" [retryable]="err.kind !== 'not-found'" (retry)="load()" />
+} @else if (loading()) {
+  <tf-loading label="Loading event…" />
+} @else {
+  <header class="page-head page-head--row">
+    <div>
+      <p class="eyebrow">{{ isNew() ? 'Back office' : 'Event #' + original()?.id }}</p>
+      <h1>{{ isNew() ? 'New event' : 'Edit event' }}</h1>
+    </div>
+    @if (original(); as o) {
+      <tf-status-badge [status]="o.status" />
+    }
+  </header>
+
+  @if (locked()) {
+    <div class="notice" data-tone="info">
+      <div class="notice__body">
+        <p class="notice__title">This event is closed</p>
+        <p>Closed events can no longer be modified.</p>
+      </div>
+    </div>
+  } @else if (isNew()) {
+    <p class="lede">New events start as drafts. Nobody sees them until you publish.</p>
+  } @else if (original()?.status === 'PUBLISHED') {
+    <p class="lede">This event is on sale: changes are visible right away, and the capacity can only grow.</p>
+  }
+
+  <form class="panel form-panel" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <div class="field">
+      <label for="title">Title</label>
+      <input id="title" formControlName="title" maxlength="150"
+             [attr.aria-invalid]="fieldError('title') ? true : null" aria-describedby="title-error" />
+      <p id="title-error" class="field__error">{{ fieldError('title') }}</p>
+    </div>
+
+    <div class="field">
+      <label for="description">Description <span class="muted">(optional)</span></label>
+      <textarea id="description" formControlName="description" rows="5" maxlength="2000"
+                [attr.aria-invalid]="fieldError('description') ? true : null" aria-describedby="description-error"></textarea>
+      <p id="description-error" class="field__error">{{ fieldError('description') }}</p>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="venue">Venue</label>
+        <input id="venue" formControlName="venue"
+               [attr.aria-invalid]="fieldError('venue') ? true : null" aria-describedby="venue-error" />
+        <p id="venue-error" class="field__error">{{ fieldError('venue') }}</p>
+      </div>
+      <div class="field">
+        <label for="startsAt">Starts at <span class="muted">(your time zone)</span></label>
+        <input id="startsAt" type="datetime-local" formControlName="startsAt"
+               [attr.aria-invalid]="fieldError('startsAt') ? true : null" aria-describedby="startsAt-error" />
+        <p id="startsAt-error" class="field__error">{{ fieldError('startsAt') }}</p>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="price">Price per seat</label>
+        <input id="price" type="number" inputmode="decimal" min="0" step="0.01" formControlName="price"
+               [attr.aria-invalid]="fieldError('price') ? true : null" aria-describedby="price-error" />
+        <p id="price-error" class="field__error">{{ fieldError('price') }}</p>
+      </div>
+      <div class="field">
+        <label for="capacity">Capacity (seats)</label>
+        <input id="capacity" type="number" inputmode="numeric" [attr.min]="minCapacity()" step="1" formControlName="capacity"
+               [attr.aria-invalid]="fieldError('capacity') ? true : null" aria-describedby="capacity-error" />
+        <p id="capacity-error" class="field__error">{{ fieldError('capacity') }}</p>
+      </div>
+    </div>
+
+    @if (saveError(); as err) {
+      <tf-error-panel [error]="err" [retryable]="false" />
+    }
+
+    <div class="actions">
+      <button type="submit" class="btn btn--primary" [disabled]="saving() || locked()">
+        {{ saving() ? 'Saving…' : isNew() ? 'Create draft' : 'Save changes' }}
+      </button>
+      <a class="btn btn--ghost" routerLink="/admin/events">Cancel</a>
+    </div>
+  </form>
+}

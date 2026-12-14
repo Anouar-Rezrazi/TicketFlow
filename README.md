@@ -27,16 +27,16 @@ composants déjà présents des éléments planifiés et des choix restant à va
 
 ## Architecture
 
-All six currently implemented microservices are wired into the parent Maven build (`pom.xml`), Docker Compose (`infra/docker-compose.yml`), and GitHub Actions CI (`.github/workflows/ci.yml`), using in-memory H2 databases at this stage.
+All six currently implemented microservices are wired into the parent Maven build (`pom.xml`), Docker Compose (`infra/docker-compose.yml`), and GitHub Actions CI (`.github/workflows/ci.yml`), with dedicated PostgreSQL databases and Flyway migrations for the three persistence services.
 
 | Module | Role | Key technology | Status |
 |---|---|---|---|
-| `customer-service` | Customer profiles (CRUD) | Spring Web, JPA, H2 | Done |
+| `customer-service` | Customer profiles (CRUD) | Spring Web, JPA, PostgreSQL, Flyway | Done |
 | `api-gateway` | Single entry point, Eureka & explicit routing | Spring Cloud Gateway | Done |
 | `discovery-server` | Service registry | Eureka | Done |
-| `event-service` | Events catalog (create, publish, close) | Spring Web, JPA, H2 | Done |
+| `event-service` | Events catalog (create, publish, close) | Spring Web, JPA, PostgreSQL, Flyway | Done |
 | `config-server` | Centralized configuration | Spring Cloud Config | Done |
-| `booking-service` | Booking creation & event lookup (seat locking planned) | Spring Web, JPA, H2, OpenFeign, Resilience4J | Done (core) |
+| `booking-service` | Booking creation & event lookup (seat locking planned) | Spring Web, JPA, PostgreSQL, Flyway, OpenFeign, Resilience4J | Done (core) |
 | `payment-service` | Simulated payment provider (random failures) | Resilience4J | Planned |
 | `notification-service` | Confirmation emails/SMS | Kafka consumer | Planned |
 | `web-frontend` | Event catalog and customer booking journey | Angular | Planned |
@@ -54,7 +54,7 @@ Each step is developed on a `feature/step-XX-...` branch and frozen with a `step
 | `step-03-discovery` | Eureka + load-balanced routing | Done |
 | `step-04-event-service` | Second business service | Done |
 | `step-05-config` | Config Server | Done |
-| `step-06-persistence` | PostgreSQL per service + Flyway migrations | Planned |
+| `step-06-persistence` | PostgreSQL per service + Flyway migrations | Done |
 | `step-07-api-contract` | `/api/v1`, OpenAPI, explicit gateway routes | Partial (explicit gateway routes done; `/api/v1` and OpenAPI pending) |
 | `step-08-security` | Keycloak, JWT, roles | Planned |
 | `step-09-catalog` | Catalog features (search, pagination) | Planned |

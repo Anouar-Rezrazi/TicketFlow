@@ -33,7 +33,7 @@ describe('CustomerSession', () => {
   it('reloads a remembered profile on start', () => {
     localStorage.setItem(KEY, '4');
     const session = TestBed.inject(CustomerSession);
-    TestBed.inject(HttpTestingController).expectOne('/api/customers/4').flush(alice);
+    TestBed.inject(HttpTestingController).expectOne('/api/v1/customers/4').flush(alice);
 
     expect(session.customer()).toEqual(alice);
   });
@@ -42,7 +42,7 @@ describe('CustomerSession', () => {
     localStorage.setItem(KEY, '4');
     const session = TestBed.inject(CustomerSession);
     TestBed.inject(HttpTestingController)
-      .expectOne('/api/customers/4')
+      .expectOne('/api/v1/customers/4')
       .flush({ status: 404, detail: 'Customer 4 not found' }, { status: 404, statusText: 'Not Found' });
 
     expect(session.hasProfile()).toBe(false);
@@ -53,7 +53,7 @@ describe('CustomerSession', () => {
     localStorage.setItem(KEY, '4');
     const session = TestBed.inject(CustomerSession);
     TestBed.inject(HttpTestingController)
-      .expectOne('/api/customers/4')
+      .expectOne('/api/v1/customers/4')
       .flush(null, { status: 503, statusText: 'Service Unavailable' });
 
     expect(session.hasProfile()).toBe(true);

@@ -14,13 +14,15 @@ import com.ticketflow.eventservice.repos.EventRepo;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 @ExtendWith(MockitoExtension.class)
 class EventServiceTest {
@@ -53,6 +55,22 @@ class EventServiceTest {
     }
 
     @Test
+    void getPublicHidesADraftButReturnsPublishedAndClosedEvents() {
+        Event event = new Event("Concert", "Live", "Casablanca",
+                Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 100);
+        when(repo.findById(1L)).thenReturn(Optional.of(event));
+
+        assertThatThrownBy(() -> service.getPublic(1L)).isInstanceOf(EventNotFoundException.class);
+        assertThat(service.get(1L)).isSameAs(event);
+
+        event.publish();
+        assertThat(service.getPublic(1L)).isSameAs(event);
+
+        event.close();
+        assertThat(service.getPublic(1L)).isSameAs(event);
+    }
+
+    @Test
     void publishMovesTheEventToPublished() {
         Event event = new Event("Concert", "Live", "Casablanca",
                 Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 100);
@@ -62,20 +80,12 @@ class EventServiceTest {
     }
 
     @Test
-    void listWithoutVenueReturnsAllPublishedEvents() {
-        when(repo.findByStatusOrderByStartsAtAsc(EventStatus.PUBLISHED)).thenReturn(List.of());
+    void searchTrimsTheFiltersAndEscapesLikeWildcards() {
+        when(repo.search(any(), any(), any(), any())).thenReturn(Page.empty());
 
-        assertThat(service.listPublished(null)).isEmpty();
-        assertThat(service.listPublished("  ")).isEmpty();
-        verify(repo, org.mockito.Mockito.times(2)).findByStatusOrderByStartsAtAsc(EventStatus.PUBLISHED);
-    }
+        service.searchPublished(" 50%_off! ", "  Rabat ", 2, 10);
 
-    @Test
-    void listWithVenueFiltersOnTheTrimmedVenue() {
-        when(repo.findByStatusAndVenueIgnoreCaseOrderByStartsAtAsc(EventStatus.PUBLISHED, "Rabat"))
-                .thenReturn(List.of());
-
-        assertThat(service.listPublished("  Rabat ")).isEmpty();
-        verify(repo).findByStatusAndVenueIgnoreCaseOrderByStartsAtAsc(EventStatus.PUBLISHED, "Rabat");
+        verify(repo).search(EventStatus.PUBLISHED, "Rabat", "%50!%!_off!!%",
+                PageRequest.of(2, 10, Sort.by("startsAt", "id")));
     }
 }

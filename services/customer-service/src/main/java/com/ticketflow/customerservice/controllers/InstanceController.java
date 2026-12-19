@@ -13,7 +13,7 @@ import java.util.Map;
  * instances on different ports and call this endpoint through the gateway.
  */
 @RestController
-@RequestMapping("/api/customers")
+@RequestMapping("/api/v1/customers")
 public class InstanceController {
     private final String serviceName;
     private final String port;

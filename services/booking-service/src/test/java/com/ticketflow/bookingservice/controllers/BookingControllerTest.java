@@ -41,7 +41,7 @@ class BookingControllerTest {
         when(service.create(any(BookingRequest.class))).thenReturn(booking);
         when(service.getEventTitle(1L)).thenReturn("Concert");
 
-        mockMvc.perform(post("/api/bookings")
+        mockMvc.perform(post("/api/v1/bookings")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"eventId":1,"customerId":100,"seats":2}
@@ -59,7 +59,7 @@ class BookingControllerTest {
         when(service.create(any(BookingRequest.class)))
                 .thenThrow(new EventServiceUnavailableException());
 
-        mockMvc.perform(post("/api/bookings")
+        mockMvc.perform(post("/api/v1/bookings")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"eventId":1,"customerId":100,"seats":2}
@@ -72,7 +72,7 @@ class BookingControllerTest {
         when(service.get(999L)).thenThrow(
                 new com.ticketflow.bookingservice.exceptions.BookingNotFoundException(999L));
 
-        mockMvc.perform(get("/api/bookings/999"))
+        mockMvc.perform(get("/api/v1/bookings/999"))
                 .andExpect(status().isNotFound());
     }
 }

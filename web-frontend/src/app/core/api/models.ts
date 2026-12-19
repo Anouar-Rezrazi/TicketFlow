@@ -4,6 +4,15 @@
  * Instants are ISO-8601 strings in UTC; BigDecimal prices arrive as JSON numbers.
  */
 
+/** One page of a paginated list (PageResponse in every service). `page` is zero-based. */
+export interface Page<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
 // event-service: EventStatus, EventRequest, EventResponse
 export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED';
 
@@ -63,6 +72,12 @@ export interface BookingResponse {
   /** Null when booking-service could not reach event-service (graceful degradation). */
   eventTitle: string | null;
   createdAt: string;
+}
+
+/** Seats held by the active bookings of an event. */
+export interface BookedSeatsResponse {
+  eventId: number;
+  seats: number;
 }
 
 /** RFC 9457 error body returned by every business service. */

@@ -4,8 +4,8 @@
 
 ## Concept illustrated
 A second REST service, built exactly like `customer-service`, that **registers itself
-in Eureka** from day one. The point of this step: the service becomes reachable through
-the gateway **without any change in the gateway** (discovery locator).
+in Eureka** from day one. The gateway finds it by name (`lb://event-service`) and exposes it through an
+explicit route on `/api/v1/events/**`.
 
 It also shows a small **life cycle** (state machine) enforced by the domain object:
 `DRAFT -> PUBLISHED -> CLOSED`.
@@ -17,12 +17,14 @@ It also shows a small **life cycle** (state machine) enforced by the domain obje
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/events` | Create an event (201 + Location), always as a `DRAFT` |
-| GET | `/api/events` | Public catalog: **PUBLISHED** events only, ordered by date. Optional `?venue=` filter |
-| GET | `/api/events/{id}` | Get one event, whatever its status |
-| PUT | `/api/events/{id}` | Update an event |
-| POST | `/api/events/{id}/publish` | `DRAFT -> PUBLISHED` |
-| POST | `/api/events/{id}/close` | `PUBLISHED -> CLOSED` |
+| POST | `/api/v1/events` | Create an event (201 + Location), always as a `DRAFT` |
+| GET | `/api/v1/events` | Public catalog: **PUBLISHED** events only, ordered by date. Optional `?q=` (text) and `?venue=` filters. Paginated: `?page=0&size=20` (size max 100) |
+| GET | `/api/v1/events/venues` | Venues that have published events |
+| GET | `/api/v1/events/{id}` | Public detail. A `DRAFT` answers 404, as if it did not exist |
+| GET | `/api/v1/events/admin/{id}` | Get one event whatever its status (back-office and `booking-service`) |
+| PUT | `/api/v1/events/{id}` | Update an event |
+| POST | `/api/v1/events/{id}/publish` | `DRAFT -> PUBLISHED` |
+| POST | `/api/v1/events/{id}/close` | `PUBLISHED -> CLOSED` |
 
 Fields: `title`, `description`, `venue`, `startsAt` (ISO-8601, must be in the future),
 `price` (>= 0), `capacity` (>= 1), `status`.
@@ -35,8 +37,15 @@ Business rules:
 
 Errors follow RFC 9457 (`ProblemDetail`): 400 validation, 404 not found, 409 invalid state.
 
-> There is no security yet: `GET /api/events/{id}` also returns drafts. Access control
-> arrives in `step-10-security`.
+> There is no security yet: anyone can call `/api/v1/events/admin/{id}` and the write endpoints.
+> Access control arrives in `step-08-security`.
+
+## API contract (OpenAPI)
+With the service running: interactive documentation at http://localhost:8082/swagger-ui.html, raw contract at
+http://localhost:8082/v3/api-docs. It is generated from the code and not exposed by the gateway.
+
+Lists answer `{"content": [...], "page": 0, "size": 20, "totalElements": 42, "totalPages": 3}`; an
+out-of-range `page` or `size` answers 400.
 
 ## Package layout
     controllers/   REST endpoints
@@ -64,19 +73,19 @@ Optional: start the registry first (`./mvnw -pl services/discovery-server spring
 
 Create, publish and list an event (replace the date by a future one):
 
-    curl -i -X POST localhost:8082/api/events \
+    curl -i -X POST localhost:8082/api/v1/events \
       -H 'Content-Type: application/json' \
       -d '{"title":"Gnawa Festival","venue":"Essaouira","startsAt":"2030-06-20T20:00:00Z","price":250.00,"capacity":500}'
 
-    curl -i -X POST localhost:8082/api/events/1/publish
-    curl localhost:8082/api/events
+    curl -i -X POST localhost:8082/api/v1/events/1/publish
+    curl localhost:8082/api/v1/events
 
-## Through the gateway (no gateway change needed)
+## Through the gateway
 With discovery-server, event-service and api-gateway running, wait about 30 s and call:
 
-    curl localhost:8080/event-service/api/events
+    curl localhost:8080/api/v1/events
 
-The gateway discovered `event-service` on its own and created the route `/event-service/**`.
+The explicit `/api/v1/events/**` route targets `lb://event-service`, resolved through Eureka.
 
 ## Run with Docker
 Copy `infra/.env.example` to `infra/.env` and set `POSTGRES_PASSWORD`, then run:
@@ -90,10 +99,10 @@ Tests run with `eureka.client.enabled=false` and Testcontainers PostgreSQL (requ
 
 ## Exercise
 1. Start the three services and open http://localhost:8761. Which names appear? Call
-   `event-service` through the gateway. What did you have to change in the gateway?
+   `event-service` through the gateway. Which gateway route makes that possible?
 2. Try to lower the capacity of a published event, then to modify a closed one. Which
    status do you get, and why 409 rather than 400?
-3. Add a `GET /api/events?from=...&to=...` filter on the date, with a test.
+3. Add a `GET /api/v1/events?from=...&to=...` filter on the date, with a test.
 
 ## Common pitfalls
 - A new event is a `DRAFT` and does **not** appear in the catalog until it is published.

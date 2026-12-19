@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { APP_CONFIG } from './api-config';
 import { CustomerRequest, CustomerResponse } from './models';
 
-/** customer-service, routed by the gateway under /api/customers. */
+/** customer-service, routed by the gateway under /api/v1/customers. */
 @Injectable({ providedIn: 'root' })
 export class CustomersApi {
   private readonly http = inject(HttpClient);

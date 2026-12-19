@@ -55,9 +55,9 @@ Each step is developed on a `feature/step-XX-...` branch and frozen with a `step
 | `step-04-event-service` | Second business service | Done |
 | `step-05-config` | Config Server | Done |
 | `step-06-persistence` | PostgreSQL per service + Flyway migrations | Done |
-| `step-07-api-contract` | `/api/v1`, OpenAPI, explicit gateway routes | Partial (explicit gateway routes done; `/api/v1` and OpenAPI pending) |
+| `step-07-api-contract` | `/api/v1`, OpenAPI, explicit gateway routes | Done |
 | `step-08-security` | Keycloak, JWT, roles | Planned |
-| `step-09-catalog` | Catalog features (search, pagination) | Planned |
+| `step-09-catalog` | Catalog features (search, pagination) | Partial (text and venue search, pagination done; date, category and price filters pending) |
 | `step-10-customer-profile` | Customer profile bound to the identity | Planned |
 | `step-11-booking` | `booking-service` + OpenFeign | Done |
 | `step-12-resilience` | Resilience4J (circuit breaker, retry, time limiter, fallback) | Done |
@@ -78,6 +78,9 @@ Each step is developed on a `feature/step-XX-...` branch and frozen with a `step
 
 To follow a lesson, check out its tag: `git checkout step-01-customer-service`.
 Start order with Docker Compose is handled for you: `config-server`, `discovery-server`, then the business services (`customer-service`, `event-service`, `booking-service`, `api-gateway`), then `web-frontend` (http://localhost:4200).
+
+Once running, each business service documents its API (OpenAPI / Swagger UI):
+[customer](http://localhost:8081/swagger-ui.html) · [event](http://localhost:8082/swagger-ui.html) · [booking](http://localhost:8083/swagger-ui.html).
 
 ## Tech stack
 

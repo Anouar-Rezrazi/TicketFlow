@@ -1,9 +1,9 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { APP_CONFIG } from './api-config';
-import { BookingRequest, BookingResponse } from './models';
+import { BookedSeatsResponse, BookingRequest, BookingResponse, Page } from './models';
 
-/** booking-service, routed by the gateway under /api/bookings. */
+/** booking-service, routed by the gateway under /api/v1/bookings. */
 @Injectable({ providedIn: 'root' })
 export class BookingsApi {
   private readonly http = inject(HttpClient);
@@ -17,14 +17,15 @@ export class BookingsApi {
     return this.http.get<BookingResponse>(`${this.base}/${id}`);
   }
 
-  listByCustomer(customerId: number) {
-    return this.http.get<BookingResponse[]>(this.base, {
-      params: new HttpParams().set('customerId', customerId),
+  /** One page of the customer's bookings, newest first. */
+  listByCustomer(customerId: number, page = 0, size = 20) {
+    return this.http.get<Page<BookingResponse>>(this.base, {
+      params: new HttpParams().set('customerId', customerId).set('page', page).set('size', size),
     });
   }
 
-  listByEvent(eventId: number) {
-    return this.http.get<BookingResponse[]>(this.base, {
+  bookedSeats(eventId: number) {
+    return this.http.get<BookedSeatsResponse>(`${this.base}/booked-seats`, {
       params: new HttpParams().set('eventId', eventId),
     });
   }

@@ -13,5 +13,5 @@ export interface AppConfig {
 
 export const APP_CONFIG = new InjectionToken<AppConfig>('APP_CONFIG', {
   providedIn: 'root',
-  factory: () => ({ apiBase: '/api', currency: 'EUR' }),
+  factory: () => ({ apiBase: '/api/v1', currency: 'EUR' }),
 });

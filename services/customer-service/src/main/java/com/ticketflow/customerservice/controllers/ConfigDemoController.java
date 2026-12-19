@@ -22,7 +22,7 @@ public class ConfigDemoController {
         this.message = message;
     }
 
-    @GetMapping({"/api/config/message", "/api/customers/config-demo"})
+    @GetMapping({"/api/v1/config/message", "/api/v1/customers/config-demo"})
     public Map<String, String> message() {
         return Map.of("message", message);
     }

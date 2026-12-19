@@ -4,17 +4,23 @@ import com.ticketflow.bookingservice.client.EventClient;
 import com.ticketflow.bookingservice.dto.BookingRequest;
 import com.ticketflow.bookingservice.dto.EventResponse;
 import com.ticketflow.bookingservice.entities.Booking;
+import com.ticketflow.bookingservice.entities.BookingStatus;
 import com.ticketflow.bookingservice.exceptions.BookingNotFoundException;
 import com.ticketflow.bookingservice.exceptions.EventNotAvailableException;
 import com.ticketflow.bookingservice.exceptions.EventServiceUnavailableException;
 import com.ticketflow.bookingservice.repos.BookingRepo;
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
 public class BookingService {
+
+    /** The id breaks ties, so pages never overlap. */
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
     private final BookingRepo repo;
     private final EventClient eventClient;
@@ -54,13 +60,18 @@ public class BookingService {
     }
 
     @Transactional(readOnly = true)
-    public List<Booking> listByCustomer(Long customerId) {
-        return repo.findByCustomerIdOrderByCreatedAtDesc(customerId);
+    public Page<Booking> listByCustomer(Long customerId, int page, int size) {
+        return repo.findByCustomerId(customerId, PageRequest.of(page, size, NEWEST_FIRST));
     }
 
     @Transactional(readOnly = true)
-    public List<Booking> listByEvent(Long eventId) {
-        return repo.findByEventIdOrderByCreatedAtDesc(eventId);
+    public Page<Booking> listByEvent(Long eventId, int page, int size) {
+        return repo.findByEventId(eventId, PageRequest.of(page, size, NEWEST_FIRST));
+    }
+
+    @Transactional(readOnly = true)
+    public long countBookedSeats(Long eventId) {
+        return repo.sumSeats(eventId, BookingStatus.CANCELLED);
     }
 
     /**

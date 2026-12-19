@@ -34,6 +34,7 @@ class GatewayRoutingTest {
 
     private static final AtomicReference<String> lastBackendPath = new AtomicReference<>();
     private static final HttpServer backend = startBackend();
+    private static final JwtTestSupport jwt = JwtTestSupport.start();
 
     private static HttpServer startBackend() {
         try {
@@ -59,11 +60,17 @@ class GatewayRoutingTest {
         // Declares the stub as the one and only instance of "customer-service"
         registry.add("spring.cloud.discovery.client.simple.instances.customer-service[0].uri",
                 () -> "http://127.0.0.1:" + backend.getAddress().getPort());
+        registry.add("spring.cloud.discovery.client.simple.instances.event-service[0].uri",
+                () -> "http://127.0.0.1:" + backend.getAddress().getPort());
+        registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", jwt::jwkSetUri);
+        registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> JwtTestSupport.ISSUER);
+        registry.add("ticketflow.security.jwt.audience", () -> JwtTestSupport.AUDIENCE);
     }
 
     @AfterAll
     static void stopBackend() {
         backend.stop(0);
+        jwt.stop();
     }
 
     @Value("${local.server.port}")
@@ -72,15 +79,27 @@ class GatewayRoutingTest {
     private final HttpClient client = HttpClient.newHttpClient();
 
     private HttpResponse<String> get(String path) throws Exception {
+        return get(path, null);
+    }
+
+    private HttpResponse<String> get(String path, String token) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .GET()
+                .header("Authorization", token == null ? "" : "Bearer " + token)
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> post(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     @Test
     void forwardsExplicitCustomerRouteToTheBackend() throws Exception {
-        HttpResponse<String> response = get("/api/v1/customers/1");
+        HttpResponse<String> response = get("/api/v1/customers/1", jwt.validToken());
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("Sara");
@@ -90,20 +109,25 @@ class GatewayRoutingTest {
 
     @Test
     void doesNotExposeDiscoveredServicesByName() throws Exception {
-        assertThat(get("/customer-service/api/v1/customers/1").statusCode()).isEqualTo(404);
-        assertThat(get("/customer-service/actuator/health").statusCode()).isEqualTo(404);
+        assertThat(get("/customer-service/api/v1/customers/1").statusCode()).isEqualTo(401);
+        assertThat(get("/customer-service/actuator/health").statusCode()).isEqualTo(401);
     }
 
     @Test
     void addsTheGatewayResponseHeader() throws Exception {
-        HttpResponse<String> response = get("/api/v1/customers");
+        HttpResponse<String> response = get("/api/v1/customers", jwt.validToken());
 
         assertThat(response.headers().firstValue("X-Served-By")).contains("api-gateway");
     }
 
     @Test
     void unknownPathsAreNotRouted() throws Exception {
-        assertThat(get("/api/v1/unknown").statusCode()).isEqualTo(404);
+        assertThat(get("/api/v1/unknown").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void unlistedEndpointIsDenied() throws Exception {
+        assertThat(get("/unlisted", jwt.validToken()).statusCode()).isEqualTo(403);
     }
 
     @Test
@@ -115,7 +139,43 @@ class GatewayRoutingTest {
     }
 
     @Test
+    void publicEventBrowsingDoesNotRequireAuthentication() throws Exception {
+        HttpResponse<String> response = get("/api/v1/events");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(lastBackendPath.get()).isEqualTo("/api/v1/events");
+    }
+
+    @Test
+    void customerRegistrationDoesNotRequireAuthentication() throws Exception {
+        HttpResponse<String> response = post("/api/v1/customers");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(lastBackendPath.get()).isEqualTo("/api/v1/customers");
+    }
+
+    @Test
+    void protectedEndpointRejectsMissingAuthentication() throws Exception {
+        assertThat(get("/api/v1/customers/1").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void protectedEndpointRejectsMalformedJwt() throws Exception {
+        assertThat(get("/api/v1/customers/1", "not-a-jwt").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void protectedEndpointRejectsExpiredJwt() throws Exception {
+        assertThat(get("/api/v1/customers/1", jwt.expiredToken()).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void protectedEndpointRejectsWrongAudience() throws Exception {
+        assertThat(get("/api/v1/customers/1", jwt.wrongAudienceToken()).statusCode()).isEqualTo(401);
+    }
+
+    @Test
     void unversionedPathsAreNotRouted() throws Exception {
-        assertThat(get("/api/customers/1").statusCode()).isEqualTo(404);
+        assertThat(get("/api/customers/1").statusCode()).isEqualTo(401);
     }
 }

@@ -172,6 +172,7 @@ services:
       # No more static URL: the gateway finds customer-service through Eureka (lb://)
       EUREKA_URL: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URL: http://config-server:8888
+      JWT_JWK_SET_URI: http://keycloak:8080/realms/ticketflow/protocol/openid-connect/certs
     depends_on:
       discovery-server:
         condition: service_started

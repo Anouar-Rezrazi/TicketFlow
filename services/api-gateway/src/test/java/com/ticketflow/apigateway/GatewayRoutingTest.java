@@ -24,9 +24,8 @@ import org.springframework.test.context.DynamicPropertySource;
  * Starts the gateway on a random port and a tiny stub HTTP server standing in for
  * customer-service, so the routing can be tested without running the real service.
  *
- * <p>Eureka is disabled: the discovery locator builds the route /customer-service/** from
- * the services known to the in-memory SimpleDiscoveryClient (declared below) instead of
- * the real Eureka server.
+ * <p>Eureka is disabled: lb://customer-service is resolved by the in-memory
+ * SimpleDiscoveryClient (declared below) instead of the real Eureka server.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -81,33 +80,30 @@ class GatewayRoutingTest {
 
     @Test
     void forwardsExplicitCustomerRouteToTheBackend() throws Exception {
-        HttpResponse<String> response = get("/api/customers/1");
+        HttpResponse<String> response = get("/api/v1/customers/1");
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("Sara");
         assertThat(response.headers().firstValue("X-Served-By")).contains("api-gateway");
-        assertThat(lastBackendPath.get()).isEqualTo("/api/customers/1");
+        assertThat(lastBackendPath.get()).isEqualTo("/api/v1/customers/1");
     }
 
     @Test
-    void forwardsCustomerRequestsViaDiscoveryLocator() throws Exception {
-        HttpResponse<String> response = get("/customer-service/api/customers/1");
-
-        assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).contains("Sara");
-        assertThat(lastBackendPath.get()).isEqualTo("/api/customers/1");
+    void doesNotExposeDiscoveredServicesByName() throws Exception {
+        assertThat(get("/customer-service/api/v1/customers/1").statusCode()).isEqualTo(404);
+        assertThat(get("/customer-service/actuator/health").statusCode()).isEqualTo(404);
     }
 
     @Test
     void addsTheGatewayResponseHeader() throws Exception {
-        HttpResponse<String> response = get("/api/customers");
+        HttpResponse<String> response = get("/api/v1/customers");
 
         assertThat(response.headers().firstValue("X-Served-By")).contains("api-gateway");
     }
 
     @Test
     void unknownPathsAreNotRouted() throws Exception {
-        assertThat(get("/api/unknown").statusCode()).isEqualTo(404);
+        assertThat(get("/api/v1/unknown").statusCode()).isEqualTo(404);
     }
 
     @Test
@@ -116,5 +112,10 @@ class GatewayRoutingTest {
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("UP");
+    }
+
+    @Test
+    void unversionedPathsAreNotRouted() throws Exception {
+        assertThat(get("/api/customers/1").statusCode()).isEqualTo(404);
     }
 }

@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Response returned by event-service GET /api/events/{id}.
+ * Response returned by event-service GET /api/v1/events/{id}.
  * Only the fields needed by booking-service are declared.
  */
 public record EventResponse(

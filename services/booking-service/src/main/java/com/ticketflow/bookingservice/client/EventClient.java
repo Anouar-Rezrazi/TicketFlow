@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 @FeignClient(name = "event-service", fallback = EventClientFallback.class)
 public interface EventClient {
 
-    @GetMapping("/api/events/{id}")
+    /** Reads the event whatever its status, so a non-published one is refused with a clear 409. */
+    @GetMapping("/api/v1/events/admin/{id}")
     EventResponse getEvent(@PathVariable("id") Long id);
 }

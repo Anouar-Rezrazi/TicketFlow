@@ -80,7 +80,7 @@ network and no account. `ConfigServerApplicationTests` covers the local-files ba
 
 ## Exercise: change a value without restarting
 1. Start `config-server` then `customer-service`.
-2. `curl localhost:8081/api/customers/config-demo` -> message from `customer-service.yml`.
+2. `curl localhost:8081/api/v1/customers/config-demo` -> message from `customer-service.yml`.
 3. Edit the message in the Git repository, commit and **push**.
 4. Wait for `CONFIG_GIT_REFRESH_RATE` seconds (or set it to `0`), then
    `curl -X POST localhost:8081/actuator/refresh` and call step 2 again: new value, no restart.

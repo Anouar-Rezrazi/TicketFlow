@@ -11,23 +11,24 @@ spring:
     gateway:
       server:
         webflux:
+          # Only the routes below are public. The discovery locator stays off: it would expose
+          # every service registered in Eureka, including internal ones.
           discovery:
             locator:
-              enabled: true
-              lower-case-service-id: true
+              enabled: false
           routes:
             - id: customer-service
               uri: lb://customer-service
               predicates:
-                - Path=/api/customers/**
+                - Path=/api/v1/customers/**
             - id: event-service
               uri: lb://event-service
               predicates:
-                - Path=/api/events/**
+                - Path=/api/v1/events/**
             - id: booking-service
               uri: lb://booking-service
               predicates:
-                - Path=/api/bookings/**
+                - Path=/api/v1/bookings/**
           default-filters:
             - AddResponseHeader=X-Served-By, api-gateway
 

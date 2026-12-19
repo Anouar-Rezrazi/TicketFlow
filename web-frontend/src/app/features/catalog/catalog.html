@@ -27,13 +27,13 @@
   <tf-loading label="Loading events…" />
 } @else {
   <p class="result-count" aria-live="polite">
-    {{ visible().length }} {{ visible().length === 1 ? 'event' : 'events' }}
+    {{ total() }} {{ total() === 1 ? 'event' : 'events' }}
     @if (filtered()) {
       <button type="button" class="link-btn" (click)="clearFilters()">Clear filters</button>
     }
   </p>
 
-  @if (visible().length === 0) {
+  @if (events().length === 0) {
     <div class="empty">
       @if (filtered()) {
         <h2>No events match</h2>
@@ -46,7 +46,7 @@
     </div>
   } @else {
     <ul class="ticket-grid" role="list">
-      @for (e of visible(); track e.id) {
+      @for (e of events(); track e.id) {
         <li>
           <a class="ticket" [routerLink]="['/events', e.id]">
             <div class="ticket__stub" aria-hidden="true">
@@ -66,5 +66,6 @@
         </li>
       }
     </ul>
+    <tf-pager [page]="page()" [totalPages]="totalPages()" (pageChange)="load($event)" />
   }
 }

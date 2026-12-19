@@ -38,7 +38,7 @@ class CustomerControllerTest {
 
     @Test
     void createThenGetThenDelete() throws Exception {
-        String location = mockMvc.perform(post("/api/customers")
+        String location = mockMvc.perform(post("/api/v1/customers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(uniqueEmail())))
                 .andExpect(status().isCreated())
@@ -58,7 +58,7 @@ class CustomerControllerTest {
 
     @Test
     void rejectsInvalidEmail() throws Exception {
-        mockMvc.perform(post("/api/customers")
+        mockMvc.perform(post("/api/v1/customers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body("not-an-email")))
                 .andExpect(status().isBadRequest());
@@ -67,14 +67,41 @@ class CustomerControllerTest {
     @Test
     void rejectsDuplicateEmail() throws Exception {
         String email = uniqueEmail();
-        mockMvc.perform(post("/api/customers")
+        mockMvc.perform(post("/api/v1/customers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(email)))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post("/api/customers")
+        mockMvc.perform(post("/api/v1/customers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(email)))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void listIsPaginatedAndBounded() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/v1/customers")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body(uniqueEmail())))
+                    .andExpect(status().isCreated());
+        }
+
+        mockMvc.perform(get("/api/v1/customers").param("size", "1").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(1));
+        mockMvc.perform(get("/api/v1/customers").param("size", "101")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void publishesItsOpenApiContract() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.version").value("v1"))
+                .andExpect(jsonPath("$.paths['/api/v1/customers'].get.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/customers'].post.responses['201'].content").exists());
+        mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
     }
 }

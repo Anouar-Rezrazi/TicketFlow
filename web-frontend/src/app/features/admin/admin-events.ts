@@ -75,10 +75,10 @@ export class AdminEvents {
 
     const ids = this.managed.ids();
     const remembered: Observable<(EventResponse | null)[]> = ids.length
-      ? forkJoin(ids.map((id) => this.api.get(id).pipe(catchError((err: unknown) => this.skipMissing(id, err)))))
+      ? forkJoin(ids.map((id) => this.api.getForManagement(id).pipe(catchError((err: unknown) => this.skipMissing(id, err)))))
       : of([]);
 
-    this.request = forkJoin([this.api.listPublished(), remembered])
+    this.request = forkJoin([this.api.listAllPublished(), remembered])
       .pipe(
         map(([published, others]) => mergeById([...published, ...others.filter((e): e is EventResponse => e !== null)])),
         takeUntilDestroyed(this.destroyRef),
@@ -148,7 +148,7 @@ export class AdminEvents {
     }
     this.lookingUp.set(true);
     this.api
-      .get(id)
+      .getForManagement(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (event) => {

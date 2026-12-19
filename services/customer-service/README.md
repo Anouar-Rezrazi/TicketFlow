@@ -14,17 +14,17 @@ this service only manages the business profile.
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/customers` | Create a customer (201 + Location) |
-| GET | `/api/customers/{id}` | Get one customer |
-| GET | `/api/customers` | List customers |
-| PUT | `/api/customers/{id}` | Update a customer |
-| DELETE | `/api/customers/{id}` | Delete a customer |
-| GET | `/api/customers/whoami` | Which instance answered (service name + port), for the load-balancing demo |
+| POST | `/api/v1/customers` | Create a customer (201 + Location) |
+| GET | `/api/v1/customers/{id}` | Get one customer |
+| GET | `/api/v1/customers` | List customers. Paginated: `?page=0&size=20` (size max 100) |
+| PUT | `/api/v1/customers/{id}` | Update a customer |
+| DELETE | `/api/v1/customers/{id}` | Delete a customer |
+| GET | `/api/v1/customers/whoami` | Which instance answered (service name + port), for the load-balancing demo |
 
 ## Service discovery
 Since `step-03-discovery` the service registers itself in Eureka under the name
 `customer-service` (the value of `spring.application.name`). This is the name the
-gateway uses in the URL (`/customer-service/...`) and in `lb://customer-service`, so nobody needs to know its host or port.
+gateway uses in `lb://customer-service`, so nobody needs to know its host or port.
 
 - Eureka address: `eureka.client.service-url.defaultZone`, overridable with the
   `EUREKA_URL` environment variable (default `http://localhost:8761/eureka/`).
@@ -34,6 +34,13 @@ gateway uses in the URL (`/customer-service/...`) and in `lb://customer-service`
   logs registration errors.
 
 Errors follow RFC 9457 (`ProblemDetail`): 400 validation, 404 not found, 409 duplicate email.
+
+## API contract (OpenAPI)
+With the service running: interactive documentation at http://localhost:8081/swagger-ui.html, raw contract at
+http://localhost:8081/v3/api-docs. It is generated from the code and not exposed by the gateway.
+
+Lists answer `{"content": [...], "page": 0, "size": 20, "totalElements": 42, "totalPages": 3}`; an
+out-of-range `page` or `size` answers 400.
 
 ## Package layout
     controllers/   REST endpoints
@@ -47,7 +54,7 @@ Errors follow RFC 9457 (`ProblemDetail`): 400 validation, 404 not found, 409 dup
 At startup the service imports its configuration from the Config Server
 (`spring.config.import=optional:configserver:...`, default `http://localhost:8888`, `CONFIG_SERVER_URL` in Compose).
 Values from `config-repo/customer-service.yml` and `config-repo/application.yml` override the local file.
-`GET /api/customers/config-demo` shows a served value; change it and `POST /actuator/refresh` to reload it live.
+`GET /api/v1/customers/config-demo` shows a served value; change it and `POST /actuator/refresh` to reload it live.
 The service still starts without the Config Server (`optional:`).
 
 ## Run locally
@@ -56,7 +63,7 @@ and look for `CUSTOMER-SERVICE` on http://localhost:8761 (up to ~30 s).
 
     ./mvnw -pl services/customer-service spring-boot:run
 
-    curl -i -X POST localhost:8081/api/customers \
+    curl -i -X POST localhost:8081/api/v1/customers \
       -H 'Content-Type: application/json' \
       -d '{"firstName":"Sara","lastName":"Idrissi","email":"sara@example.com"}'
 
@@ -71,7 +78,7 @@ Copy `infra/.env.example` to `infra/.env` and set `POSTGRES_PASSWORD`, then run:
 Tests run with `eureka.client.enabled=false` and Testcontainers PostgreSQL (requires Docker), so no registry or manual database setup is needed.
 
 ## Exercise
-1. Add a `GET /api/customers?email=...` search endpoint with a test.
+1. Add a `GET /api/v1/customers?email=...` search endpoint with a test.
 2. Restart the service and list customers. Why is the list empty? What would
    you change to keep the data?
 

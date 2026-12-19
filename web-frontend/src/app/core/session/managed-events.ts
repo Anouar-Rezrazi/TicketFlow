@@ -6,7 +6,7 @@ const STORAGE_KEY = 'ticketflow.managedEventIds';
 /**
  * Ids of events managed from this browser.
  *
- * The public GET /api/events only returns PUBLISHED events, and event-service has no
+ * The public GET /api/v1/events only returns PUBLISHED events, and event-service has no
  * back-office listing yet, so drafts and closed events would vanish from the admin page.
  * Remembering the ids we created or opened keeps them reachable until an admin listing
  * endpoint exists.

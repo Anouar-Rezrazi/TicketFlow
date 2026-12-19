@@ -63,7 +63,7 @@ export class EventForm {
     this.loading.set(true);
     this.loadError.set(null);
     this.api
-      .get(id)
+      .getForManagement(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (event) => {

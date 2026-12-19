@@ -9,12 +9,13 @@ import { BookingResponse } from '../../core/api/models';
 import { CustomerSession } from '../../core/session/customer-session';
 import { ErrorPanel } from '../../shared/error-panel';
 import { Loading } from '../../shared/loading';
+import { Pager } from '../../shared/pager';
 import { StatusBadge } from '../../shared/status-badge';
 
 /** RF-08: the customer's bookings, newest first. */
 @Component({
   selector: 'tf-my-bookings',
-  imports: [RouterLink, DatePipe, Loading, ErrorPanel, StatusBadge],
+  imports: [RouterLink, DatePipe, Loading, ErrorPanel, Pager, StatusBadge],
   templateUrl: './my-bookings.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -25,6 +26,8 @@ export class MyBookings {
   private request?: Subscription;
 
   protected readonly bookings = signal<BookingResponse[]>([]);
+  protected readonly page = signal(0);
+  protected readonly totalPages = signal(0);
   protected readonly loading = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   /** booking-service returns a null title when event-service is unreachable (degraded mode). */
@@ -33,12 +36,13 @@ export class MyBookings {
   constructor() {
     effect(() => {
       const customerId = this.session.customerId();
-      untracked(() => this.load(customerId));
+      untracked(() => this.load(0, customerId));
     });
   }
 
-  protected load(customerId = this.session.customerId()): void {
+  protected load(page = this.page(), customerId = this.session.customerId()): void {
     this.request?.unsubscribe();
+    this.page.set(page);
     this.bookings.set([]);
     this.error.set(null);
     if (customerId === null) {
@@ -47,11 +51,12 @@ export class MyBookings {
     }
     this.loading.set(true);
     this.request = this.api
-      .listByCustomer(customerId)
+      .listByCustomer(customerId, page)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (bookings) => {
-          this.bookings.set(bookings);
+        next: (result) => {
+          this.bookings.set(result.content);
+          this.totalPages.set(result.totalPages);
           this.loading.set(false);
         },
         error: (err: unknown) => {

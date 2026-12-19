@@ -5,7 +5,9 @@ import com.ticketflow.customerservice.entities.Customer;
 import com.ticketflow.customerservice.exceptions.CustomerNotFoundException;
 import com.ticketflow.customerservice.exceptions.DuplicateEmailException;
 import com.ticketflow.customerservice.repos.CustomerRepo;
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,8 +36,8 @@ public class CustomerService {
     }
 
     @Transactional(readOnly = true)
-    public List<Customer> list() {
-        return repo.findAll();
+    public Page<Customer> list(int page, int size) {
+        return repo.findAll(PageRequest.of(page, size, Sort.by("id")));
     }
 
     public Customer update(Long id, CustomerRequest request) {

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ticketflow.eventservice.PostgresTestcontainersConfiguration;
+import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -43,7 +44,7 @@ class EventControllerTest {
 
     /** Creates a DRAFT event and returns its id, read from the Location header. */
     private String createEvent(String title, int capacity) throws Exception {
-        String location = mockMvc.perform(post("/api/events")
+        String location = mockMvc.perform(post("/api/v1/events")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(title, capacity)))
                 .andExpect(status().isCreated())
@@ -53,7 +54,7 @@ class EventControllerTest {
 
     @Test
     void createReturns201WithLocationAndADraft() throws Exception {
-        mockMvc.perform(post("/api/events")
+        mockMvc.perform(post("/api/v1/events")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(uniqueTitle("concert"), 100)))
                 .andExpect(status().isCreated())
@@ -64,7 +65,7 @@ class EventControllerTest {
 
     @Test
     void rejectsABlankTitleAndAZeroCapacity() throws Exception {
-        mockMvc.perform(post("/api/events")
+        mockMvc.perform(post("/api/v1/events")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body("", 0)))
                 .andExpect(status().isBadRequest());
@@ -72,7 +73,7 @@ class EventControllerTest {
 
     @Test
     void rejectsAStartDateInThePast() throws Exception {
-        mockMvc.perform(post("/api/events")
+        mockMvc.perform(post("/api/v1/events")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(uniqueTitle("old"), Instant.now().minus(1, ChronoUnit.DAYS), 100)))
                 .andExpect(status().isBadRequest());
@@ -84,23 +85,92 @@ class EventControllerTest {
         String publishedTitle = uniqueTitle("published");
         createEvent(draftTitle, 100);
         String publishedId = createEvent(publishedTitle, 100);
-        mockMvc.perform(post("/api/events/{id}/publish", publishedId)).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/events/{id}/publish", publishedId)).andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/events"))
+        mockMvc.perform(get("/api/v1/events").param("q", publishedTitle.toUpperCase()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.title=='" + publishedTitle + "')]").isNotEmpty())
-                .andExpect(jsonPath("$[?(@.title=='" + draftTitle + "')]").isEmpty());
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].title").value(publishedTitle));
+        mockMvc.perform(get("/api/v1/events").param("q", draftTitle))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void theCatalogIsPaginatedWithoutOverlapAndFiltersByVenue() throws Exception {
+        String tag = uniqueTitle("paged");
+        Instant sameDate = Instant.now().plus(40, ChronoUnit.DAYS);
+        for (int i = 0; i < 3; i++) {
+            String location = mockMvc.perform(post("/api/v1/events")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body(tag + "-" + i, sameDate, 10)))
+                    .andReturn().getResponse().getHeader("Location");
+            mockMvc.perform(post(URI.create(location + "/publish"))).andExpect(status().isOk());
+        }
+
+        mockMvc.perform(get("/api/v1/events").param("q", tag).param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].title").value(tag + "-0"))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+        mockMvc.perform(get("/api/v1/events").param("q", tag).param("size", "2").param("page", "1"))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].title").value(tag + "-2"));
+
+        mockMvc.perform(get("/api/v1/events").param("q", tag).param("venue", " casablanca "))
+                .andExpect(jsonPath("$.totalElements").value(3));
+        mockMvc.perform(get("/api/v1/events").param("q", tag).param("venue", "Rabat"))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get("/api/v1/events/venues"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@=='Casablanca')]").isNotEmpty());
+    }
+
+    @Test
+    void rejectsPageParametersOutOfBounds() throws Exception {
+        mockMvc.perform(get("/api/v1/events").param("size", "101")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/events").param("size", "0")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/events").param("page", "-1")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void publishesItsOpenApiContract() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.version").value("v1"))
+                .andExpect(jsonPath("$.paths['/api/v1/events'].get.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/events'].post.responses['201'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/events/{id}'].get").exists());
+        mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    void aDraftIsHiddenFromThePublicDetailButReadableForManagement() throws Exception {
+        String id = createEvent(uniqueTitle("hidden"), 100);
+
+        mockMvc.perform(get("/api/v1/events/{id}", id)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/events/admin/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DRAFT"));
+
+        mockMvc.perform(post("/api/v1/events/{id}/publish", id)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/events/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PUBLISHED"));
     }
 
     @Test
     void publishThenClose() throws Exception {
         String id = createEvent(uniqueTitle("flow"), 100);
 
-        mockMvc.perform(post("/api/events/{id}/publish", id))
+        mockMvc.perform(post("/api/v1/events/{id}/publish", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PUBLISHED"));
 
-        mockMvc.perform(post("/api/events/{id}/close", id))
+        mockMvc.perform(post("/api/v1/events/{id}/close", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"));
     }
@@ -110,25 +180,25 @@ class EventControllerTest {
         String id = createEvent(uniqueTitle("transition"), 100);
 
         // a DRAFT cannot be closed
-        mockMvc.perform(post("/api/events/{id}/close", id)).andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/events/{id}/close", id)).andExpect(status().isConflict());
 
-        mockMvc.perform(post("/api/events/{id}/publish", id)).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/events/{id}/publish", id)).andExpect(status().isOk());
         // already published
-        mockMvc.perform(post("/api/events/{id}/publish", id)).andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/events/{id}/publish", id)).andExpect(status().isConflict());
     }
 
     @Test
     void theCapacityOfAPublishedEventCanGrowButNotShrink() throws Exception {
         String title = uniqueTitle("capacity");
         String id = createEvent(title, 100);
-        mockMvc.perform(post("/api/events/{id}/publish", id)).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/events/{id}/publish", id)).andExpect(status().isOk());
 
-        mockMvc.perform(put("/api/events/{id}", id)
+        mockMvc.perform(put("/api/v1/events/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(title, 50)))
                 .andExpect(status().isConflict());
 
-        mockMvc.perform(put("/api/events/{id}", id)
+        mockMvc.perform(put("/api/v1/events/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(title, 150)))
                 .andExpect(status().isOk())
@@ -137,6 +207,6 @@ class EventControllerTest {
 
     @Test
     void unknownEventReturns404() throws Exception {
-        mockMvc.perform(get("/api/events/{id}", 999999)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/events/{id}", 999999)).andExpect(status().isNotFound());
     }
 }

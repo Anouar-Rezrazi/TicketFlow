@@ -107,21 +107,18 @@ export class EventDetail {
   }
 
   /**
-   * booking-service does not expose remaining seats yet, so we add up the seats of active
-   * bookings for this event. It is an indication for the visitor, not a guarantee: the
+   * Remaining seats = capacity minus the seats booking-service counts as held. It is an indication for the visitor, not a guarantee: the
    * capacity check must happen server-side (RF-04, seat locking is planned).
    */
   private loadAvailability(id: number): void {
     this.availabilityLoading.set(true);
     this.requests.add(
       this.bookingsApi
-        .listByEvent(id)
+        .bookedSeats(id)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
-          next: (bookings) => {
-            this.bookedSeats.set(
-              bookings.filter((b) => b.status !== 'CANCELLED').reduce((sum, b) => sum + b.seats, 0),
-            );
+          next: ({ seats }) => {
+            this.bookedSeats.set(seats);
             this.availabilityLoading.set(false);
           },
           error: () => {

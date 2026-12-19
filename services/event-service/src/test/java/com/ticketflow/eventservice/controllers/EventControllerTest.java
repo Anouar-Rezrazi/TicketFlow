@@ -7,26 +7,45 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ticketflow.eventservice.JwtTestSupport;
 import com.ticketflow.eventservice.PostgresTestcontainersConfiguration;
 import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @Import(PostgresTestcontainersConfiguration.class)
 @SpringBootTest(properties = "eureka.client.enabled=false")
 @AutoConfigureMockMvc
 class EventControllerTest {
 
+    private static final JwtTestSupport JWT = JwtTestSupport.start();
+
     @Autowired
     MockMvc mockMvc;
+
+    @DynamicPropertySource
+    static void jwtProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", JWT::jwkSetUri);
+        registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> JwtTestSupport.ISSUER);
+        registry.add("ticketflow.security.jwt.audience", () -> JwtTestSupport.AUDIENCE);
+    }
+
+    @AfterAll
+    static void stopJwtServer() {
+        JWT.stop();
+    }
 
     private static String body(String title, Instant startsAt, int capacity) {
         return """
@@ -42,11 +61,15 @@ class EventControllerTest {
         return prefix + "-" + UUID.randomUUID();
     }
 
+    private static MockHttpServletRequestBuilder authenticated(MockHttpServletRequestBuilder request) {
+        return request.header("Authorization", "Bearer " + JWT.validToken());
+    }
+
     /** Creates a DRAFT event and returns its id, read from the Location header. */
     private String createEvent(String title, int capacity) throws Exception {
-        String location = mockMvc.perform(post("/api/v1/events")
+        String location = mockMvc.perform(authenticated(post("/api/v1/events")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(title, capacity)))
+                        .content(body(title, capacity))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getHeader("Location");
         return location.substring(location.lastIndexOf('/') + 1);
@@ -54,9 +77,9 @@ class EventControllerTest {
 
     @Test
     void createReturns201WithLocationAndADraft() throws Exception {
-        mockMvc.perform(post("/api/v1/events")
+        mockMvc.perform(authenticated(post("/api/v1/events")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(uniqueTitle("concert"), 100)))
+                        .content(body(uniqueTitle("concert"), 100))))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
                 .andExpect(jsonPath("$.status").value("DRAFT"))
@@ -65,17 +88,17 @@ class EventControllerTest {
 
     @Test
     void rejectsABlankTitleAndAZeroCapacity() throws Exception {
-        mockMvc.perform(post("/api/v1/events")
+        mockMvc.perform(authenticated(post("/api/v1/events")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body("", 0)))
+                        .content(body("", 0))))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void rejectsAStartDateInThePast() throws Exception {
-        mockMvc.perform(post("/api/v1/events")
+        mockMvc.perform(authenticated(post("/api/v1/events")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(uniqueTitle("old"), Instant.now().minus(1, ChronoUnit.DAYS), 100)))
+                        .content(body(uniqueTitle("old"), Instant.now().minus(1, ChronoUnit.DAYS), 100))))
                 .andExpect(status().isBadRequest());
     }
 
@@ -85,7 +108,8 @@ class EventControllerTest {
         String publishedTitle = uniqueTitle("published");
         createEvent(draftTitle, 100);
         String publishedId = createEvent(publishedTitle, 100);
-        mockMvc.perform(post("/api/v1/events/{id}/publish", publishedId)).andExpect(status().isOk());
+        mockMvc.perform(authenticated(post("/api/v1/events/{id}/publish", publishedId)))
+                .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/events").param("q", publishedTitle.toUpperCase()))
                 .andExpect(status().isOk())
@@ -101,11 +125,12 @@ class EventControllerTest {
         String tag = uniqueTitle("paged");
         Instant sameDate = Instant.now().plus(40, ChronoUnit.DAYS);
         for (int i = 0; i < 3; i++) {
-            String location = mockMvc.perform(post("/api/v1/events")
+            String location = mockMvc.perform(authenticated(post("/api/v1/events")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(body(tag + "-" + i, sameDate, 10)))
+                            .content(body(tag + "-" + i, sameDate, 10))))
                     .andReturn().getResponse().getHeader("Location");
-            mockMvc.perform(post(URI.create(location + "/publish"))).andExpect(status().isOk());
+            mockMvc.perform(authenticated(post(URI.create(location + "/publish"))))
+                    .andExpect(status().isOk());
         }
 
         mockMvc.perform(get("/api/v1/events").param("q", tag).param("size", "2"))
@@ -138,13 +163,13 @@ class EventControllerTest {
 
     @Test
     void publishesItsOpenApiContract() throws Exception {
-        mockMvc.perform(get("/v3/api-docs"))
+        mockMvc.perform(authenticated(get("/v3/api-docs")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.version").value("v1"))
                 .andExpect(jsonPath("$.paths['/api/v1/events'].get.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/events'].post.responses['201'].content").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/events/{id}'].get").exists());
-        mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+        mockMvc.perform(authenticated(get("/swagger-ui/index.html"))).andExpect(status().isOk());
     }
 
     @Test
@@ -152,11 +177,12 @@ class EventControllerTest {
         String id = createEvent(uniqueTitle("hidden"), 100);
 
         mockMvc.perform(get("/api/v1/events/{id}", id)).andExpect(status().isNotFound());
-        mockMvc.perform(get("/api/v1/events/admin/{id}", id))
+        mockMvc.perform(authenticated(get("/api/v1/events/admin/{id}", id)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DRAFT"));
 
-        mockMvc.perform(post("/api/v1/events/{id}/publish", id)).andExpect(status().isOk());
+        mockMvc.perform(authenticated(post("/api/v1/events/{id}/publish", id)))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/events/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PUBLISHED"));
@@ -166,11 +192,11 @@ class EventControllerTest {
     void publishThenClose() throws Exception {
         String id = createEvent(uniqueTitle("flow"), 100);
 
-        mockMvc.perform(post("/api/v1/events/{id}/publish", id))
+        mockMvc.perform(authenticated(post("/api/v1/events/{id}/publish", id)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PUBLISHED"));
 
-        mockMvc.perform(post("/api/v1/events/{id}/close", id))
+        mockMvc.perform(authenticated(post("/api/v1/events/{id}/close", id)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"));
     }
@@ -180,27 +206,31 @@ class EventControllerTest {
         String id = createEvent(uniqueTitle("transition"), 100);
 
         // a DRAFT cannot be closed
-        mockMvc.perform(post("/api/v1/events/{id}/close", id)).andExpect(status().isConflict());
+        mockMvc.perform(authenticated(post("/api/v1/events/{id}/close", id)))
+                .andExpect(status().isConflict());
 
-        mockMvc.perform(post("/api/v1/events/{id}/publish", id)).andExpect(status().isOk());
+        mockMvc.perform(authenticated(post("/api/v1/events/{id}/publish", id)))
+                .andExpect(status().isOk());
         // already published
-        mockMvc.perform(post("/api/v1/events/{id}/publish", id)).andExpect(status().isConflict());
+        mockMvc.perform(authenticated(post("/api/v1/events/{id}/publish", id)))
+                .andExpect(status().isConflict());
     }
 
     @Test
     void theCapacityOfAPublishedEventCanGrowButNotShrink() throws Exception {
         String title = uniqueTitle("capacity");
         String id = createEvent(title, 100);
-        mockMvc.perform(post("/api/v1/events/{id}/publish", id)).andExpect(status().isOk());
+        mockMvc.perform(authenticated(post("/api/v1/events/{id}/publish", id)))
+                .andExpect(status().isOk());
 
-        mockMvc.perform(put("/api/v1/events/{id}", id)
+        mockMvc.perform(authenticated(put("/api/v1/events/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(title, 50)))
+                        .content(body(title, 50))))
                 .andExpect(status().isConflict());
 
-        mockMvc.perform(put("/api/v1/events/{id}", id)
+        mockMvc.perform(authenticated(put("/api/v1/events/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(title, 150)))
+                        .content(body(title, 150))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.capacity").value(150));
     }

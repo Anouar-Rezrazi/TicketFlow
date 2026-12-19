@@ -37,6 +37,7 @@ class CustomerControllerTest {
     static void jwtProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", JWT::jwkSetUri);
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> JwtTestSupport.ISSUER);
+        registry.add("ticketflow.security.jwt.audience", () -> JwtTestSupport.AUDIENCE);
     }
 
     @AfterAll
@@ -58,11 +59,16 @@ class CustomerControllerTest {
         return request.header("Authorization", "Bearer " + JWT.validToken());
     }
 
+    private static MockHttpServletRequestBuilder authenticated(
+            MockHttpServletRequestBuilder request, String role) {
+        return request.header("Authorization", "Bearer " + JWT.validToken(role));
+    }
+
     @Test
     void createThenGetThenDelete() throws Exception {
-        String location = mockMvc.perform(authenticated(post("/api/v1/customers")
+        String location = mockMvc.perform(post("/api/v1/customers")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(uniqueEmail()))))
+                        .content(body(uniqueEmail())))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
                 .andReturn().getResponse().getHeader("Location");
@@ -71,7 +77,7 @@ class CustomerControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.firstName").value("John"));
 
-        mockMvc.perform(authenticated(delete(URI.create(location))))
+        mockMvc.perform(authenticated(delete(URI.create(location)), "ADMIN"))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(authenticated(get(URI.create(location))))
@@ -80,41 +86,42 @@ class CustomerControllerTest {
 
     @Test
     void rejectsInvalidEmail() throws Exception {
-        mockMvc.perform(authenticated(post("/api/v1/customers")
+        mockMvc.perform(post("/api/v1/customers")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body("not-an-email"))))
+                        .content(body("not-an-email")))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void rejectsDuplicateEmail() throws Exception {
         String email = uniqueEmail();
-        mockMvc.perform(authenticated(post("/api/v1/customers")
+        mockMvc.perform(post("/api/v1/customers")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(email))))
+                        .content(body(email)))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(authenticated(post("/api/v1/customers")
+        mockMvc.perform(post("/api/v1/customers")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(email))))
+                        .content(body(email)))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void listIsPaginatedAndBounded() throws Exception {
         for (int i = 0; i < 2; i++) {
-            mockMvc.perform(authenticated(post("/api/v1/customers")
+            mockMvc.perform(post("/api/v1/customers")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(body(uniqueEmail()))))
+                            .content(body(uniqueEmail())))
                     .andExpect(status().isCreated());
         }
 
-        mockMvc.perform(authenticated(get("/api/v1/customers").param("size", "1").param("page", "1")))
+        mockMvc.perform(authenticated(
+                        get("/api/v1/customers").param("size", "1").param("page", "1"), "ADMIN"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.page").value(1))
                 .andExpect(jsonPath("$.size").value(1));
-        mockMvc.perform(authenticated(get("/api/v1/customers").param("size", "101")))
+        mockMvc.perform(authenticated(get("/api/v1/customers").param("size", "101"), "ADMIN"))
                 .andExpect(status().isBadRequest());
     }
 

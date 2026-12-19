@@ -15,10 +15,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import java.util.List;
 
 @WebMvcTest(EventController.class)
 @Import(SecurityConfig.class)
@@ -56,6 +58,42 @@ class JwtAuthenticationTest {
     }
 
     @Test
+    void rejectsWrongRole() throws Exception {
+        mockMvc.perform(get("/api/v1/events/admin/1")
+                        .header("Authorization", "Bearer " + JWT.validToken("CUSTOMER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void rejectsValidJwtWithoutRealmRoles() throws Exception {
+        mockMvc.perform(get("/api/v1/events/admin/1")
+                        .header("Authorization", "Bearer " + JWT.noRolesToken()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminGetsManagementAccess() throws Exception {
+        Event event = event();
+        when(eventService.get(1L)).thenReturn(event);
+
+        mockMvc.perform(get("/api/v1/events/admin/1")
+                        .header("Authorization", "Bearer " + JWT.validToken("ADMIN")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void publicBrowsingDoesNotRequireJwt() throws Exception {
+        when(eventService.searchPublished("", "", 0, 20)).thenReturn(Page.empty());
+        when(eventService.listPublishedVenues()).thenReturn(List.of("Casablanca"));
+        when(eventService.getPublic(1L)).thenReturn(event());
+
+        mockMvc.perform(get("/api/v1/events")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/events/")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/events/venues")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/events/1")).andExpect(status().isOk());
+    }
+
+    @Test
     void rejectsMissingJwt() throws Exception {
         mockMvc.perform(get("/api/v1/events/admin/1"))
                 .andExpect(status().isUnauthorized());
@@ -80,5 +118,11 @@ class JwtAuthenticationTest {
         mockMvc.perform(get("/api/v1/events/admin/1")
                         .header("Authorization", "Bearer " + JWT.wrongAudienceToken()))
                 .andExpect(status().isUnauthorized());
+    }
+
+    private static Event event() {
+        return new Event("Concert", "Live", "Casablanca",
+                java.time.Instant.now().plusSeconds(3600),
+                java.math.BigDecimal.valueOf(150), 100);
     }
 }

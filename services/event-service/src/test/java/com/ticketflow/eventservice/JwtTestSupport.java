@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 public final class JwtTestSupport {
 
@@ -63,18 +64,26 @@ public final class JwtTestSupport {
     }
 
     public String validToken() {
-        return token(Instant.now().plusSeconds(300), AUDIENCE);
+        return validToken("ORGANIZER");
+    }
+
+    public String validToken(String... roles) {
+        return token(Instant.now().plusSeconds(300), AUDIENCE, List.of(roles));
     }
 
     public String expiredToken() {
-        return token(Instant.now().minusSeconds(300), AUDIENCE);
+        return token(Instant.now().minusSeconds(300), AUDIENCE, List.of("ORGANIZER"));
     }
 
     public String wrongAudienceToken() {
-        return token(Instant.now().plusSeconds(300), "other-api");
+        return token(Instant.now().plusSeconds(300), "other-api", List.of("ORGANIZER"));
     }
 
-    private String token(Instant expiration, String audience) {
+    public String noRolesToken() {
+        return token(Instant.now().plusSeconds(300), AUDIENCE, List.of());
+    }
+
+    private String token(Instant expiration, String audience, List<String> roles) {
         try {
             JWTClaimsSet claims = new JWTClaimsSet.Builder()
                     .issuer(ISSUER)
@@ -82,6 +91,7 @@ public final class JwtTestSupport {
                     .audience(List.of(audience))
                     .issueTime(Date.from(Instant.now()))
                     .expirationTime(Date.from(expiration))
+                    .claim("realm_access", Map.of("roles", roles))
                     .build();
             SignedJWT jwt = new SignedJWT(
                     new JWSHeader.Builder(JWSAlgorithm.RS256)

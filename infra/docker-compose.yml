@@ -194,6 +194,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://booking-db:5432/ticketflow_bookings
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-ticketflow}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
+      JWT_JWK_SET_URI: http://keycloak:8080/realms/ticketflow/protocol/openid-connect/certs
     depends_on:
       booking-db:
         condition: service_healthy

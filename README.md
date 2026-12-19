@@ -56,7 +56,7 @@ Each step is developed on a `feature/step-XX-...` branch and frozen with a `step
 | `step-05-config` | Config Server | Done |
 | `step-06-persistence` | PostgreSQL per service + Flyway migrations | Done |
 | `step-07-api-contract` | `/api/v1`, OpenAPI, explicit gateway routes | Done |
-| `step-08-security` | Keycloak, JWT, roles | Planned |
+| `step-08-security` | Keycloak, JWT, roles | Done |
 | `step-09-catalog` | Catalog features (search, pagination) | Partial (text and venue search, pagination done; date, category and price filters pending) |
 | `step-10-customer-profile` | Customer profile bound to the identity | Planned |
 | `step-11-booking` | `booking-service` + OpenFeign | Done |

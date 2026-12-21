@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiError, toApiError } from '../../core/api/api-error';
-import { BookingsApi } from '../../core/api/bookings-api';
+import { BookingsApi, newIdempotencyKey } from '../../core/api/bookings-api';
 import { EventsApi } from '../../core/api/events-api';
 import { EventResponse } from '../../core/api/models';
 import { CustomerSession } from '../../core/session/customer-session';
@@ -42,6 +42,8 @@ export class EventDetail {
   protected readonly seats = signal(1);
   protected readonly submitting = signal(false);
   protected readonly bookingError = signal<ApiError | null>(null);
+  /** Idempotency key of the current booking attempt: a retry or double submit reuses it, so only one booking is created. */
+  private attemptKey: string | null = null;
 
   protected readonly bookable = computed(() => this.event()?.status === 'PUBLISHED' && !this.isPast());
   protected readonly isPast = computed(() => {
@@ -108,7 +110,7 @@ export class EventDetail {
 
   /**
    * Remaining seats = capacity minus the seats booking-service counts as held. It is an indication for the visitor, not a guarantee: the
-   * capacity check must happen server-side (RF-04, seat locking is planned).
+   * real check is the atomic reservation in booking-service (RF-04), which answers 409 when the seats are gone.
    */
   private loadAvailability(id: number): void {
     this.availabilityLoading.set(true);
@@ -132,6 +134,7 @@ export class EventDetail {
   protected onSeats(event: Event): void {
     this.seats.set(Number((event.target as HTMLInputElement).value));
     this.bookingError.set(null);
+    this.attemptKey = null; // a different request needs a new key
   }
 
   protected step(delta: number): void {
@@ -139,6 +142,7 @@ export class EventDetail {
     const left = this.remaining();
     this.seats.set(left !== null && left > 0 ? Math.min(next, left) : next);
     this.bookingError.set(null);
+    this.attemptKey = null; // a different request needs a new key
   }
 
   protected book(): void {
@@ -149,11 +153,13 @@ export class EventDetail {
     }
     this.submitting.set(true);
     this.bookingError.set(null);
+    const key = (this.attemptKey ??= newIdempotencyKey());
     this.bookingsApi
-      .create({ eventId: event.id, customerId, seats: this.seats() })
+      .create({ eventId: event.id, customerId, seats: this.seats() }, key)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (booking) => {
+          this.attemptKey = null;
           this.router.navigate(['/bookings', booking.id], { queryParams: { created: 1 } });
         },
         error: (err: unknown) => {

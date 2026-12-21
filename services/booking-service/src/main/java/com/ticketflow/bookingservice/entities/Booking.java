@@ -1,5 +1,6 @@
 package com.ticketflow.bookingservice.entities;
 
+import com.ticketflow.bookingservice.exceptions.InvalidBookingStateException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -34,22 +35,62 @@ public class Booking {
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    /** End of the temporary hold. Only meaningful while the booking is PENDING. */
+    private Instant expiresAt;
+
+    /** Client-supplied key that makes creation idempotent (null when the client sent none). */
+    @Column(length = 100, updatable = false)
+    private String idempotencyKey;
+
     protected Booking() {
         // required by JPA
     }
 
     public Booking(Long eventId, Long customerId, int seats) {
+        this(eventId, customerId, seats, null, null);
+    }
+
+    /** A temporary hold: PENDING until {@code expiresAt}. */
+    public Booking(Long eventId, Long customerId, int seats, Instant expiresAt, String idempotencyKey) {
         this.eventId = eventId;
         this.customerId = customerId;
         this.seats = seats;
+        this.expiresAt = expiresAt;
+        this.idempotencyKey = idempotencyKey;
+    }
+
+    /** True when this PENDING hold has run out at {@code now}. */
+    public boolean isHoldExpired(Instant now) {
+        return status == BookingStatus.PENDING && expiresAt != null && !now.isBefore(expiresAt);
+    }
+
+    /** True when a replay of the same Idempotency-Key carries the same request. */
+    public boolean sameRequestAs(Long eventId, Long customerId, int seats) {
+        return this.eventId.equals(eventId) && this.customerId.equals(customerId) && this.seats == seats;
     }
 
     public void confirm() {
+        requireStatus(BookingStatus.PENDING, "confirm");
         this.status = BookingStatus.CONFIRMED;
+        this.expiresAt = null; // a confirmed booking never expires
     }
 
     public void cancel() {
+        if (!status.holdsSeats()) {
+            throw new InvalidBookingStateException(id, status, "cancel");
+        }
         this.status = BookingStatus.CANCELLED;
+    }
+
+    public void expire() {
+        requireStatus(BookingStatus.PENDING, "expire");
+        this.status = BookingStatus.EXPIRED;
+    }
+
+    private void requireStatus(BookingStatus expected, String action) {
+        if (status != expected) {
+            throw new InvalidBookingStateException(id, status, action);
+        }
     }
 
     public Long getId() { return id; }
@@ -58,4 +99,6 @@ public class Booking {
     public int getSeats() { return seats; }
     public BookingStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getExpiresAt() { return expiresAt; }
+    public String getIdempotencyKey() { return idempotencyKey; }
 }

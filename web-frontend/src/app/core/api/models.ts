@@ -55,7 +55,8 @@ export interface CustomerResponse {
 }
 
 // booking-service: BookingStatus, BookingRequest, BookingResponse
-export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED';
+/** PENDING = seats held temporarily until expiresAt; EXPIRED = the hold ran out and the seats were released. */
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
 
 export interface BookingRequest {
   eventId: number;
@@ -72,6 +73,8 @@ export interface BookingResponse {
   /** Null when booking-service could not reach event-service (graceful degradation). */
   eventTitle: string | null;
   createdAt: string;
+  /** End of the temporary hold while PENDING; null otherwise. */
+  expiresAt: string | null;
 }
 
 /** Seats held by the active bookings of an event. */

@@ -5,10 +5,24 @@ import com.ticketflow.bookingservice.dto.BookingRequest;
 import com.ticketflow.bookingservice.dto.EventResponse;
 import com.ticketflow.bookingservice.entities.Booking;
 import com.ticketflow.bookingservice.entities.BookingStatus;
+import com.ticketflow.bookingservice.exceptions.BookingExpiredException;
 import com.ticketflow.bookingservice.exceptions.BookingNotFoundException;
 import com.ticketflow.bookingservice.exceptions.EventNotAvailableException;
 import com.ticketflow.bookingservice.exceptions.EventServiceUnavailableException;
+import com.ticketflow.bookingservice.exceptions.IdempotencyKeyReusedException;
+import com.ticketflow.bookingservice.exceptions.NotEnoughSeatsException;
 import com.ticketflow.bookingservice.repos.BookingRepo;
+import com.ticketflow.bookingservice.repos.EventInventoryRepo;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -19,39 +33,164 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class BookingService {
 
+    private static final Logger log = LoggerFactory.getLogger(BookingService.class);
+
     /** The id breaks ties, so pages never overlap. */
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
-    private final BookingRepo repo;
-    private final EventClient eventClient;
+    /** States whose seats are counted as taken. */
+    private static final EnumSet<BookingStatus> HOLDING_SEATS = EnumSet.of(BookingStatus.PENDING, BookingStatus.CONFIRMED);
 
-    public BookingService(BookingRepo repo, EventClient eventClient) {
+    private final BookingRepo repo;
+    private final EventInventoryRepo inventory;
+    private final EventClient eventClient;
+    private final Duration holdTtl;
+    private final Clock clock;
+
+    @Autowired
+    public BookingService(BookingRepo repo, EventInventoryRepo inventory, EventClient eventClient,
+                          @Value("${booking.hold.ttl:PT10M}") Duration holdTtl) {
+        this(repo, inventory, eventClient, holdTtl, Clock.systemUTC());
+    }
+
+    /** Lets tests control the hold duration and the clock. */
+    public BookingService(BookingRepo repo, EventInventoryRepo inventory, EventClient eventClient,
+                          Duration holdTtl, Clock clock) {
         this.repo = repo;
+        this.inventory = inventory;
         this.eventClient = eventClient;
+        this.holdTtl = holdTtl;
+        this.clock = clock;
+    }
+
+    /** Same as {@link #create(BookingRequest, String)} without idempotency. */
+    public Booking create(BookingRequest request) {
+        return create(request, null);
     }
 
     /**
-     * Creates a booking after verifying the event exists and is PUBLISHED
-     * via OpenFeign (TP4). If event-service is down, the fallback returns null
-     * and we throw EventServiceUnavailableException → 503 (TP5).
+     * Places a temporary hold on seats: the booking is PENDING until {@code now + booking.hold.ttl}.
+     * <ol>
+     *   <li><b>Idempotency</b>: if this customer already sent this Idempotency-Key, the booking created
+     *       the first time is returned and nothing new is created.</li>
+     *   <li>The event must exist and be PUBLISHED (OpenFeign, TP4); 503 if event-service is down (TP5).</li>
+     *   <li><b>Atomic inventory</b>: the seats are taken by one conditional UPDATE, so two customers can
+     *       never both get the last seat and the stock never goes negative.</li>
+     * </ol>
+     *
+     * @param idempotencyKey value of the Idempotency-Key header, or null
      */
-    public Booking create(BookingRequest request) {
-        EventResponse event = eventClient.getEvent(request.eventId());
-
-        // TP5: fallback returns null when event-service is unreachable or circuit is open
-        if (event == null) {
-            throw new EventServiceUnavailableException();
+    public Booking create(BookingRequest request, String idempotencyKey) {
+        // 1) Fast path: a retry of a request that already succeeded.
+        Optional<Booking> replay = findReplay(request, idempotencyKey);
+        if (replay.isPresent()) {
+            return replay.get();
         }
 
-        // TP4: validate the event is in a bookable state
+        // 2) The event must be bookable.
+        EventResponse event = eventClient.getEvent(request.eventId());
+        if (event == null) { // TP5: fallback when event-service is unreachable or the circuit is open
+            throw new EventServiceUnavailableException();
+        }
         if (!"PUBLISHED".equals(event.status())) {
             throw new EventNotAvailableException(
                     "Event " + request.eventId() + " is not available for booking (status: " + event.status() + ")");
         }
 
-        Booking booking = new Booking(request.eventId(), request.customerId(), request.seats());
-        booking.confirm();
+        // 3) Lock this event's stock row until commit (created on the first booking of the event).
+        inventory.createIfMissing(request.eventId(), event.capacity());
+        inventory.lockByEventId(request.eventId());
+
+        // 4) Check the key again under the lock: a concurrent copy of this request may have
+        //    committed while we were waiting. It will then be visible here.
+        replay = findReplay(request, idempotencyKey);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+
+        // 5) Take the seats atomically, or fail without touching anything.
+        if (inventory.reserve(request.eventId(), event.capacity(), request.seats()) == 0) {
+            throw new NotEnoughSeatsException(request.eventId(), request.seats());
+        }
+
+        Instant expiresAt = clock.instant().plus(holdTtl);
+        Booking booking = new Booking(request.eventId(), request.customerId(), request.seats(), expiresAt, idempotencyKey);
         return repo.save(booking);
+    }
+
+    private Optional<Booking> findReplay(BookingRequest request, String idempotencyKey) {
+        if (idempotencyKey == null) {
+            return Optional.empty();
+        }
+        Optional<Booking> existing = repo.findByCustomerIdAndIdempotencyKey(request.customerId(), idempotencyKey);
+        existing.ifPresent(b -> {
+            if (!b.sameRequestAs(request.eventId(), request.customerId(), request.seats())) {
+                throw new IdempotencyKeyReusedException(idempotencyKey);
+            }
+        });
+        return existing;
+    }
+
+    /**
+     * Confirms a PENDING booking (stand-in for a successful payment until payment-service exists).
+     * Confirming twice is harmless: an already CONFIRMED booking is returned as is.
+     * A hold that ran out is expired here (its seats are released and that is committed),
+     * then the caller gets 410 Gone.
+     */
+    @Transactional(noRollbackFor = BookingExpiredException.class)
+    public Booking confirm(Long id) {
+        Booking booking = repo.findByIdForUpdate(id).orElseThrow(() -> new BookingNotFoundException(id));
+        if (booking.getStatus() == BookingStatus.CONFIRMED) {
+            return booking; // idempotent
+        }
+        if (booking.isHoldExpired(clock.instant())) {
+            expire(booking);
+            throw new BookingExpiredException(id);
+        }
+        if (booking.getStatus() == BookingStatus.EXPIRED) {
+            throw new BookingExpiredException(id);
+        }
+        booking.confirm();
+        return booking;
+    }
+
+    /** Cancels a PENDING or CONFIRMED booking and gives its seats back. Cancelling twice is harmless. */
+    public Booking cancel(Long id) {
+        Booking booking = repo.findByIdForUpdate(id).orElseThrow(() -> new BookingNotFoundException(id));
+        if (booking.getStatus() == BookingStatus.CANCELLED) {
+            return booking; // idempotent
+        }
+        booking.cancel();
+        releaseSeats(booking);
+        return booking;
+    }
+
+    /**
+     * Expires up to {@code batchSize} holds whose deadline has passed and gives their seats back.
+     * Called by {@link com.ticketflow.bookingservice.scheduling.BookingExpiryJob}.
+     *
+     * @return the number of bookings expired
+     */
+    public int expireOverdueHolds(int batchSize) {
+        List<Booking> overdue = repo.lockExpiredHolds(clock.instant(), batchSize);
+        overdue.forEach(this::expire);
+        if (!overdue.isEmpty()) {
+            log.info("Expired {} booking hold(s) and released their seats", overdue.size());
+        }
+        return overdue.size();
+    }
+
+    private void expire(Booking booking) {
+        booking.expire();
+        releaseSeats(booking);
+    }
+
+    private void releaseSeats(Booking booking) {
+        if (inventory.release(booking.getEventId(), booking.getSeats()) == 0) {
+            // Only possible for bookings older than the inventory table, never for new ones.
+            log.warn("Inventory of event {} had fewer than {} reserved seats while releasing booking {}",
+                    booking.getEventId(), booking.getSeats(), booking.getId());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -69,9 +208,10 @@ public class BookingService {
         return repo.findByEventId(eventId, PageRequest.of(page, size, NEWEST_FIRST));
     }
 
+    /** Seats held by PENDING and CONFIRMED bookings (EXPIRED and CANCELLED gave theirs back). */
     @Transactional(readOnly = true)
     public long countBookedSeats(Long eventId) {
-        return repo.sumSeats(eventId, BookingStatus.CANCELLED);
+        return repo.sumSeats(eventId, HOLDING_SEATS);
     }
 
     /**

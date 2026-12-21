@@ -14,6 +14,8 @@
         <h1>{{ e.title }}</h1>
         @if (e.status !== 'PUBLISHED') {
           <tf-status-badge [status]="e.status" />
+        } @else if (isPast()) {
+          <span class="badge" data-tone="muted">Ended</span>
         }
       </header>
 

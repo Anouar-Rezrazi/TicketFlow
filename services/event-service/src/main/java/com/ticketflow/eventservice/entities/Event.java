@@ -84,10 +84,13 @@ public class Event {
         this.capacity = capacity;
     }
 
-    /** DRAFT -> PUBLISHED. */
+    /** DRAFT -> PUBLISHED, only before the event starts: nobody could book it afterwards. */
     public void publish() {
         if (status != EventStatus.DRAFT) {
             throw new InvalidEventStateException("Only a DRAFT event can be published, but it is " + status);
+        }
+        if (!startsAt.isAfter(Instant.now())) {
+            throw new InvalidEventStateException("An event that has already started cannot be published");
         }
         status = EventStatus.PUBLISHED;
     }

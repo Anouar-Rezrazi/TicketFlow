@@ -9,6 +9,7 @@ import com.ticketflow.bookingservice.exceptions.BookingNotFoundException;
 import com.ticketflow.bookingservice.exceptions.EventNotAvailableException;
 import com.ticketflow.bookingservice.exceptions.EventServiceUnavailableException;
 import com.ticketflow.bookingservice.repos.BookingRepo;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -32,7 +33,7 @@ public class BookingService {
     }
 
     /**
-     * Creates a booking after verifying the event exists and is PUBLISHED
+     * Creates a booking after verifying the event exists, is PUBLISHED and has not started yet
      * via OpenFeign (TP4). If event-service is down, the fallback returns null
      * and we throw EventServiceUnavailableException → 503 (TP5).
      */
@@ -51,6 +52,10 @@ public class BookingService {
         if (!"PUBLISHED".equals(event.status())) {
             throw new EventNotAvailableException(
                     "Event " + request.eventId() + " is not available for booking (status: " + event.status() + ")");
+        }
+        // Nothing closes an event when it starts, so the date is checked here too.
+        if (event.startsAt() != null && !event.startsAt().isAfter(Instant.now())) {
+            throw new EventNotAvailableException("Event " + request.eventId() + " has already started");
         }
 
         Booking booking = new Booking(request.eventId(), request.customerId(), request.seats());

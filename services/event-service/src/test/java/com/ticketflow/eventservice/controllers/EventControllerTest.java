@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -34,6 +35,14 @@ class EventControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    /** The API refuses past dates, so time travel is done in the database. */
+    private void moveToThePast(String id) {
+        jdbc.update("update events set starts_at = now() - interval '1 hour' where id = ?", Long.parseLong(id));
+    }
 
     @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
@@ -233,6 +242,42 @@ class EventControllerTest {
                         .content(body(title, 150))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.capacity").value(150));
+    }
+
+    @Test
+    void anEventThatHasStartedLeavesTheCatalogButKeepsItsPage() throws Exception {
+        String title = uniqueTitle("started");
+        String venue = uniqueTitle("venue");
+        String location = mockMvc.perform(authenticated(post("/api/v1/events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(title, 100).replace("Casablanca", venue))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getHeader("Location");
+        String id = location.substring(location.lastIndexOf('/') + 1);
+        mockMvc.perform(authenticated(post("/api/v1/events/{id}/publish", id)))
+                .andExpect(status().isOk());
+
+        moveToThePast(id);
+
+        mockMvc.perform(get("/api/v1/events").param("q", title))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get("/api/v1/events/venues"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@ == '%s')]".formatted(venue)).doesNotExist());
+        mockMvc.perform(get("/api/v1/events/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PUBLISHED"));
+    }
+
+    @Test
+    void aDraftWhoseStartHasPassedCannotBePublished() throws Exception {
+        String id = createEvent(uniqueTitle("late"), 100);
+        moveToThePast(id);
+
+        mockMvc.perform(authenticated(post("/api/v1/events/{id}/publish", id)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("An event that has already started cannot be published"));
     }
 
     @Test

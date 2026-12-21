@@ -5,6 +5,7 @@ import com.ticketflow.eventservice.entities.Event;
 import com.ticketflow.eventservice.entities.EventStatus;
 import com.ticketflow.eventservice.exceptions.EventNotFoundException;
 import com.ticketflow.eventservice.repos.EventRepo;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -43,18 +44,20 @@ public class EventService {
     }
 
     /**
-     * The public catalog: one page of PUBLISHED events, soonest first (id breaks ties, so
-     * pages never overlap). Blank filters are ignored.
+     * The public catalog: one page of PUBLISHED events that have not started yet, soonest first
+     * (id breaks ties, so pages never overlap). Blank filters are ignored. An event that has
+     * started stays readable by its id (its page says it has ended) but is no longer listed.
      */
     @Transactional(readOnly = true)
     public Page<Event> searchPublished(String q, String venue, int page, int size) {
-        return repo.search(EventStatus.PUBLISHED, venue.trim(), containsPattern(q),
+        return repo.search(EventStatus.PUBLISHED, Instant.now(), venue.trim(), containsPattern(q),
                 PageRequest.of(page, size, Sort.by("startsAt", "id")));
     }
 
+    /** Venues of the events the catalog lists, so every venue filter finds something. */
     @Transactional(readOnly = true)
     public List<String> listPublishedVenues() {
-        return repo.findVenues(EventStatus.PUBLISHED);
+        return repo.findVenues(EventStatus.PUBLISHED, Instant.now());
     }
 
     /** "50%" must match the text "50%", not "50 followed by anything": escape the LIKE wildcards. */

@@ -42,6 +42,11 @@ class BookingServiceTest {
                 Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 500, "PUBLISHED");
     }
 
+    private EventResponse startedEvent() {
+        return new EventResponse(1L, "Concert", "Casablanca",
+                Instant.now().minus(5, ChronoUnit.MINUTES), new BigDecimal("150.00"), 500, "PUBLISHED");
+    }
+
     private EventResponse closedEvent() {
         return new EventResponse(1L, "Concert", "Casablanca",
                 Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 500, "CLOSED");
@@ -66,6 +71,15 @@ class BookingServiceTest {
 
         assertThatThrownBy(() -> service.create(request))
                 .isInstanceOf(EventNotAvailableException.class);
+    }
+
+    @Test
+    void rejectsBookingForAnEventThatHasStarted() {
+        when(eventClient.findEvent(1L)).thenReturn(Optional.of(startedEvent()));
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(EventNotAvailableException.class)
+                .hasMessage("Event 1 has already started");
     }
 
     /** TP5: when event-service is down, the fallback returns null → 503. */

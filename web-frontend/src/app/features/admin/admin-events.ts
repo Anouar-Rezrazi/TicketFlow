@@ -28,6 +28,11 @@ export class AdminEvents {
   private request?: Subscription;
 
   protected readonly events = signal<EventResponse[]>([]);
+
+  /** A published event whose start has passed can no longer be booked: shown as "Ended". */
+  protected hasStarted(e: EventResponse): boolean {
+    return new Date(e.startsAt).getTime() <= Date.now();
+  }
   protected readonly loading = signal(true);
   protected readonly error = signal<ApiError | null>(null);
 

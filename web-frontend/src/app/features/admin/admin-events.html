@@ -71,7 +71,14 @@
             <td class="nowrap">{{ e.startsAt | date: 'd MMM y' }}, {{ e.startsAt | date: 'shortTime' }}</td>
             <td class="num">{{ e.price | price }}</td>
             <td class="num">{{ e.capacity }}</td>
-            <td><tf-status-badge [status]="e.status" /></td>
+            <td>
+              @if (e.status === 'PUBLISHED' && hasStarted(e)) {
+                <!-- Still PUBLISHED, but nobody can book it any more: the organiser may close it. -->
+                <span class="badge" data-tone="muted">Ended</span>
+              } @else {
+                <tf-status-badge [status]="e.status" />
+              }
+            </td>
             <td>
               <div class="table__actions">
                 @if (e.status !== 'CLOSED') {

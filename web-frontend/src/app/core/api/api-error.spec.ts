@@ -6,6 +6,11 @@ function httpError(status: number, error: unknown = null) {
 }
 
 describe('toApiError', () => {
+  it('asks to sign in on a 401 and explains a 403', () => {
+    expect(toApiError(httpError(401)).kind).toBe('unauthorized');
+    expect(toApiError(httpError(403)).kind).toBe('forbidden');
+  });
+
   it('reports an unreachable gateway as offline', () => {
     expect(toApiError(httpError(0)).kind).toBe('offline');
   });

@@ -47,13 +47,25 @@ Everything through Docker Compose, from the repository root:
 
 CI runs both on every push and pull request (`.github/workflows/ci.yml`, job `web-frontend`).
 
+## Signing in
+
+Keycloak (http://localhost:8180, realm `ticketflow`) handles sign-in. The app uses the authorization
+code flow with PKCE as the public client `ticketflow-web`; no client secret exists in the browser.
+`src/app/core/auth/` holds the flow (`auth.ts`), the interceptor that adds the access token to API calls
+only, and the route guards (`/bookings`, `/profile`: signed in; `/admin`: ORGANIZER or ADMIN).
+The guards only improve the experience: the gateway and the services check the token on every call.
+
+The realm imports three demo users, `customer`, `organizer` and `admin`, whose password is
+`KEYCLOAK_DEMO_PASSWORD` from `infra/.env`. Anyone can also create an account ("Create account");
+new accounts get the CUSTOMER role.
+
 ## Design decisions
 
 - **API contracts**: `src/app/core/api/models.ts` mirrors the Java DTO records. Change them together.
   Each service publishes its OpenAPI contract at `/v3/api-docs`, from which this file could be generated.
 - **Errors**: every service answers with RFC 9457 `ProblemDetail`. `toApiError` turns it into a message a
-  person can act on: offline, unavailable (502/503/504, circuit breaker open), not found, conflict (409),
-  invalid (400). Pages show it with a retry button where retrying is safe.
+  person can act on: offline, unavailable (502/503/504, circuit breaker open), sign in needed (401),
+  not allowed (403), not found, conflict (409), invalid (400). Pages show it with a retry button where retrying is safe.
 - **Degraded mode (RF-12)**: when `event-service` is down, `booking-service` still answers with a null
   event title. The UI keeps listing bookings and says that names are temporarily missing.
 - **No blind retry on booking creation**: `POST /api/v1/bookings` is not idempotent yet, so after a timeout the UI
@@ -69,8 +81,7 @@ These are deliberate stopgaps. Each one goes away when the matching back-end ste
 
 | Limit | Why | Removed by |
 |---|---|---|
-| No sign-in: the device remembers a customer number in `localStorage` | No identity provider yet | step-08 security (Keycloak) |
-| The back-office is reachable by anyone | Roles must be enforced server-side | step-08 security |
+| The customer profile is not linked to the Keycloak account: the device remembers a customer number | Ownership checks (a customer sees only their own data) | step-10 |
 | Remaining seats are an indication only | The server does not check capacity yet | seat locking in booking-service (step 11 follow-up) |
 | Drafts and closed events appear in the back-office only if created or opened in this browser | `GET /api/v1/events` returns only PUBLISHED events | an organiser listing endpoint |
 | Bookings are `CONFIRMED` immediately; the "awaiting payment" state is ready in the UI but never shown | No payment-service yet | step-13 payment, step-15 saga |

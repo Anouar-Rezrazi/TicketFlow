@@ -9,6 +9,7 @@ import com.ticketflow.bookingservice.exceptions.BookingNotFoundException;
 import com.ticketflow.bookingservice.exceptions.EventNotAvailableException;
 import com.ticketflow.bookingservice.exceptions.EventServiceUnavailableException;
 import com.ticketflow.bookingservice.repos.BookingRepo;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -36,14 +37,17 @@ public class BookingService {
      * and we throw EventServiceUnavailableException → 503 (TP5).
      */
     public Booking create(BookingRequest request) {
-        EventResponse event = eventClient.getEvent(request.eventId());
+        Optional<EventResponse> found = eventClient.findEvent(request.eventId());
 
         // TP5: fallback returns null when event-service is unreachable or circuit is open
-        if (event == null) {
+        if (found == null) {
             throw new EventServiceUnavailableException();
         }
 
-        // TP4: validate the event is in a bookable state
+        // TP4: validate the event is in a bookable state. A draft and an unknown id look the
+        // same from here (404 on the public endpoint), so neither is revealed to the caller.
+        EventResponse event = found.orElseThrow(() -> new EventNotAvailableException(
+                "Event " + request.eventId() + " is not available for booking"));
         if (!"PUBLISHED".equals(event.status())) {
             throw new EventNotAvailableException(
                     "Event " + request.eventId() + " is not available for booking (status: " + event.status() + ")");
@@ -79,7 +83,7 @@ public class BookingService {
      * is unreachable (graceful degradation — TP5).
      */
     public String getEventTitle(Long eventId) {
-        EventResponse event = eventClient.getEvent(eventId);
-        return event != null ? event.title() : null;
+        Optional<EventResponse> found = eventClient.findEvent(eventId);
+        return found == null ? null : found.map(EventResponse::title).orElse(null);
     }
 }

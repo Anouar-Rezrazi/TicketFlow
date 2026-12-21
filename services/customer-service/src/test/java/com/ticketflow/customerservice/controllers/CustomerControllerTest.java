@@ -7,24 +7,43 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ticketflow.customerservice.JwtTestSupport;
 import com.ticketflow.customerservice.PostgresTestcontainersConfiguration;
 import java.net.URI;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @Import(PostgresTestcontainersConfiguration.class)
 @SpringBootTest(properties = "eureka.client.enabled=false")
 @AutoConfigureMockMvc
 class CustomerControllerTest {
 
+    private static final JwtTestSupport JWT = JwtTestSupport.start();
+
     @Autowired
     MockMvc mockMvc;
+
+    @DynamicPropertySource
+    static void jwtProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", JWT::jwkSetUri);
+        registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> JwtTestSupport.ISSUER);
+        registry.add("ticketflow.security.jwt.audience", () -> JwtTestSupport.AUDIENCE);
+    }
+
+    @AfterAll
+    static void stopJwtServer() {
+        JWT.stop();
+    }
 
     private static String body(String email) {
         return """
@@ -36,6 +55,15 @@ class CustomerControllerTest {
         return UUID.randomUUID() + "@example.com";
     }
 
+    private static MockHttpServletRequestBuilder authenticated(MockHttpServletRequestBuilder request) {
+        return request.header("Authorization", "Bearer " + JWT.validToken());
+    }
+
+    private static MockHttpServletRequestBuilder authenticated(
+            MockHttpServletRequestBuilder request, String role) {
+        return request.header("Authorization", "Bearer " + JWT.validToken(role));
+    }
+
     @Test
     void createThenGetThenDelete() throws Exception {
         String location = mockMvc.perform(post("/api/v1/customers")
@@ -45,14 +73,14 @@ class CustomerControllerTest {
                 .andExpect(header().exists("Location"))
                 .andReturn().getResponse().getHeader("Location");
 
-        mockMvc.perform(get(URI.create(location)))
+        mockMvc.perform(authenticated(get(URI.create(location))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.firstName").value("John"));
 
-        mockMvc.perform(delete(URI.create(location)))
+        mockMvc.perform(authenticated(delete(URI.create(location)), "ADMIN"))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get(URI.create(location)))
+        mockMvc.perform(authenticated(get(URI.create(location))))
                 .andExpect(status().isNotFound());
     }
 
@@ -87,12 +115,14 @@ class CustomerControllerTest {
                     .andExpect(status().isCreated());
         }
 
-        mockMvc.perform(get("/api/v1/customers").param("size", "1").param("page", "1"))
+        mockMvc.perform(authenticated(
+                        get("/api/v1/customers").param("size", "1").param("page", "1"), "ADMIN"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.page").value(1))
                 .andExpect(jsonPath("$.size").value(1));
-        mockMvc.perform(get("/api/v1/customers").param("size", "101")).andExpect(status().isBadRequest());
+        mockMvc.perform(authenticated(get("/api/v1/customers").param("size", "101"), "ADMIN"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

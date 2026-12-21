@@ -65,7 +65,7 @@ public class EventController {
     /** Public catalog: PUBLISHED events only, soonest first. The order is fixed. */
     @Operation(summary = "Search the published events, soonest first",
             description = "q looks in the title, venue and description; venue is an exact match. Case is ignored.")
-    @GetMapping
+    @GetMapping({"", "/"})
     PageResponse<EventResponse> list(@RequestParam(defaultValue = "") @Size(max = 100) String q,
                                      @RequestParam(defaultValue = "") @Size(max = 255) String venue,
                                      @RequestParam(defaultValue = "0") @Min(0) @Max(10_000) int page,

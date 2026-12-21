@@ -16,6 +16,7 @@ import com.ticketflow.bookingservice.repos.BookingRepo;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -41,14 +42,14 @@ class BookingServiceTest {
                 Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 500, "PUBLISHED");
     }
 
-    private EventResponse draftEvent() {
+    private EventResponse closedEvent() {
         return new EventResponse(1L, "Concert", "Casablanca",
-                Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 500, "DRAFT");
+                Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 500, "CLOSED");
     }
 
     @Test
     void createBookingForPublishedEvent() {
-        when(eventClient.getEvent(1L)).thenReturn(publishedEvent());
+        when(eventClient.findEvent(1L)).thenReturn(Optional.of(publishedEvent()));
         when(repo.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Booking booking = service.create(request);
@@ -60,8 +61,8 @@ class BookingServiceTest {
     }
 
     @Test
-    void rejectsBookingForDraftEvent() {
-        when(eventClient.getEvent(1L)).thenReturn(draftEvent());
+    void rejectsBookingForClosedEvent() {
+        when(eventClient.findEvent(1L)).thenReturn(Optional.of(closedEvent()));
 
         assertThatThrownBy(() -> service.create(request))
                 .isInstanceOf(EventNotAvailableException.class);
@@ -70,9 +71,19 @@ class BookingServiceTest {
     /** TP5: when event-service is down, the fallback returns null → 503. */
     @Test
     void throwsWhenEventServiceIsUnavailable() {
-        when(eventClient.getEvent(1L)).thenReturn(null);
+        when(eventClient.findEvent(1L)).thenReturn(null);
 
         assertThatThrownBy(() -> service.create(request))
                 .isInstanceOf(EventServiceUnavailableException.class);
+    }
+
+    /** The public endpoint answers 404 for a draft or an unknown id: 409, never 503. */
+    @Test
+    void rejectsBookingForAnEventThatIsNotPublic() {
+        when(eventClient.findEvent(1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(EventNotAvailableException.class)
+                .hasMessage("Event 1 is not available for booking");
     }
 }

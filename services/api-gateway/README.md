@@ -109,7 +109,9 @@ Call customer-service **through the gateway** (port 8080, not 8081). Registratio
       -d '{"firstName":"Sara","lastName":"Idrissi","email":"sara@example.com"}'
 
 Set `TOKEN` to a valid Keycloak access token with the `ADMIN` realm role, then call the
-customer list:
+customer list. The demo user `admin` (password `KEYCLOAK_DEMO_PASSWORD` from `infra/.env`) has it;
+sign in at http://localhost:4200 and copy the token from the browser's session storage
+(`ticketflow.auth.tokens`), since `ticketflow-web` is a browser client that uses PKCE:
 
     $env:TOKEN = '<valid-access-token>'
     curl.exe -i localhost:8080/api/v1/customers `

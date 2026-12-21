@@ -10,19 +10,29 @@
     <nav class="nav" aria-label="Main">
       <a routerLink="/events" routerLinkActive="is-active" ariaCurrentWhenActive="page">Events</a>
       <a routerLink="/bookings" routerLinkActive="is-active" ariaCurrentWhenActive="page">My bookings</a>
-      <a routerLink="/admin" routerLinkActive="is-active" ariaCurrentWhenActive="page">Organise</a>
+      @if (auth.hasAnyRole('ORGANIZER', 'ADMIN')) {
+        <a routerLink="/admin" routerLinkActive="is-active" ariaCurrentWhenActive="page">Organise</a>
+      }
     </nav>
 
-    <a class="account" routerLink="/profile" routerLinkActive="is-active" ariaCurrentWhenActive="page">
-      @if (session.displayName(); as name) {
-        <span class="account__avatar" aria-hidden="true">{{ name.charAt(0) }}</span>
-        <span class="account__name">{{ name }}</span>
-      } @else if (session.hasProfile()) {
-        <span class="account__name">Customer #{{ session.customerId() }}</span>
-      } @else {
-        <span class="account__name">Create profile</span>
-      }
-    </a>
+    @if (auth.isLoggedIn()) {
+      <div class="account-bar">
+        <a class="account" routerLink="/profile" routerLinkActive="is-active" ariaCurrentWhenActive="page">
+          @if (auth.displayName(); as name) {
+            <span class="account__avatar" aria-hidden="true">{{ name.charAt(0) }}</span>
+            <span class="account__name">{{ name }}</span>
+          } @else {
+            <span class="account__name">Profile</span>
+          }
+        </a>
+        <button type="button" class="link-btn" (click)="signOut()">Sign out</button>
+      </div>
+    } @else {
+      <div class="account-bar">
+        <button type="button" class="link-btn" (click)="auth.register()">Create account</button>
+        <button type="button" class="btn btn--primary btn--small" (click)="auth.login()">Sign in</button>
+      </div>
+    }
   </div>
 </header>
 

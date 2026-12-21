@@ -127,11 +127,11 @@ class CustomerControllerTest {
 
     @Test
     void publishesItsOpenApiContract() throws Exception {
-        mockMvc.perform(authenticated(get("/v3/api-docs")))
+        mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.version").value("v1"))
                 .andExpect(jsonPath("$.paths['/api/v1/customers'].get.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/customers'].post.responses['201'].content").exists());
-        mockMvc.perform(authenticated(get("/swagger-ui/index.html"))).andExpect(status().isOk());
+        mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
     }
 }

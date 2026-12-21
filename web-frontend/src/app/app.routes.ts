@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { requireLogin, requireRole } from './core/auth/auth.guard';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'events' },
@@ -14,21 +15,25 @@ export const routes: Routes = [
   },
   {
     path: 'bookings',
+    canActivate: [requireLogin],
     title: 'My bookings · TicketFlow',
     loadComponent: () => import('./features/bookings/my-bookings').then((m) => m.MyBookings),
   },
   {
     path: 'bookings/:id',
+    canActivate: [requireLogin],
     title: 'Booking · TicketFlow',
     loadComponent: () => import('./features/bookings/booking-detail').then((m) => m.BookingDetail),
   },
   {
     path: 'profile',
+    canActivate: [requireLogin],
     title: 'Profile · TicketFlow',
     loadComponent: () => import('./features/profile/profile').then((m) => m.Profile),
   },
   {
     path: 'admin',
+    canActivate: [requireRole('ORGANIZER', 'ADMIN')],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'events' },
       {
@@ -47,6 +52,16 @@ export const routes: Routes = [
         loadComponent: () => import('./features/admin/event-form').then((m) => m.EventForm),
       },
     ],
+  },
+  {
+    path: 'auth/callback',
+    title: 'Signing in · TicketFlow',
+    loadComponent: () => import('./features/auth-callback').then((m) => m.AuthCallback),
+  },
+  {
+    path: 'forbidden',
+    title: 'Not allowed · TicketFlow',
+    loadComponent: () => import('./features/forbidden').then((m) => m.Forbidden),
   },
   {
     path: '**',

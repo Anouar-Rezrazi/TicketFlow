@@ -1,7 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ProblemDetail } from './models';
 
-export type ApiErrorKind = 'offline' | 'unavailable' | 'not-found' | 'conflict' | 'invalid' | 'unknown';
+export type ApiErrorKind =
+  | 'offline'
+  | 'unavailable'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not-found'
+  | 'conflict'
+  | 'invalid'
+  | 'unknown';
 
 /** A failed API call, translated into something a person can act on. */
 export interface ApiError {
@@ -41,6 +49,22 @@ export function toApiError(error: unknown): ApiError {
       status,
       title: 'Cannot reach TicketFlow',
       message: 'The API gateway did not answer. Check your connection, or that the gateway is running, then try again.',
+    };
+  }
+  if (status === 401) {
+    return {
+      kind: 'unauthorized',
+      status,
+      title: 'Please sign in',
+      message: 'You are not signed in, or your session has ended. Sign in and try again.',
+    };
+  }
+  if (status === 403) {
+    return {
+      kind: 'forbidden',
+      status,
+      title: 'Not allowed',
+      message: 'Your account does not have access to this action.',
     };
   }
   if (status === 404) {

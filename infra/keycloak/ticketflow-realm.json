@@ -1,7 +1,7 @@
 {
   "realm": "ticketflow",
   "enabled": true,
-  "registrationAllowed": false,
+  "registrationAllowed": true,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": false,
@@ -23,6 +23,17 @@
         "name": "ADMIN",
         "description": "TicketFlow administrator",
         "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "default-roles-ticketflow",
+        "description": "Given to every new account: a self-registered user is a customer",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "CUSTOMER"
+          ]
+        },
         "clientRole": false
       }
     ]
@@ -46,7 +57,8 @@
         "http://localhost:4200"
       ],
       "attributes": {
-        "pkce.code.challenge.method": "S256"
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/*"
       },
       "protocolMappers": [
         {
@@ -89,6 +101,69 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "authorizationServicesEnabled": false
+    }
+  ],
+  "defaultRole": {
+    "name": "default-roles-ticketflow",
+    "composite": true,
+    "clientRole": false
+  },
+  "users": [
+    {
+      "username": "customer",
+      "enabled": true,
+      "email": "customer@ticketflow.local",
+      "emailVerified": true,
+      "firstName": "Customer",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_DEMO_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-ticketflow"
+      ]
+    },
+    {
+      "username": "organizer",
+      "enabled": true,
+      "email": "organizer@ticketflow.local",
+      "emailVerified": true,
+      "firstName": "Organizer",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_DEMO_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-ticketflow",
+        "ORGANIZER"
+      ]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@ticketflow.local",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_DEMO_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-ticketflow",
+        "ADMIN"
+      ]
     }
   ]
 }

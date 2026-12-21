@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { CustomerResponse } from '../api/models';
+import { Auth } from '../auth/auth';
 import { CustomerSession } from './customer-session';
 
 const KEY = 'ticketflow.customerId';
@@ -18,6 +19,16 @@ describe('CustomerSession', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    vi.spyOn(TestBed.inject(Auth), 'isLoggedIn').mockReturnValue(true);
+  });
+
+  it('does not call the API for a remembered profile while signed out', () => {
+    localStorage.setItem(KEY, '4');
+    vi.spyOn(TestBed.inject(Auth), 'isLoggedIn').mockReturnValue(false);
+    const session = TestBed.inject(CustomerSession);
+
+    TestBed.inject(HttpTestingController).expectNone('/api/v1/customers/4');
+    expect(session.customerId()).toBe(4);
   });
 
   it('starts without a profile and remembers the one it is given', () => {

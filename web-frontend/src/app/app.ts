@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Auth } from './core/auth/auth';
 import { CustomerSession } from './core/session/customer-session';
 
 @Component({
@@ -10,5 +11,11 @@ import { CustomerSession } from './core/session/customer-session';
 })
 export class App {
   protected readonly session = inject(CustomerSession);
+  protected readonly auth = inject(Auth);
+
+  protected signOut(): void {
+    this.session.forget(); // the next person on this device must not inherit the customer number
+    this.auth.logout();
+  }
   protected readonly year = new Date().getFullYear();
 }

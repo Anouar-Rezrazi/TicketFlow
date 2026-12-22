@@ -11,6 +11,12 @@ describe('toApiError', () => {
     expect(toApiError(httpError(403)).kind).toBe('forbidden');
   });
 
+  it('reports an expired hold (410) with its detail', () => {
+    const err = toApiError(httpError(410, { status: 410, detail: 'Booking 3 has expired; its seats were released. Please book again.' }));
+    expect(err.kind).toBe('expired');
+    expect(err.message).toBe('Booking 3 has expired; its seats were released. Please book again.');
+  });
+
   it('reports an unreachable gateway as offline', () => {
     expect(toApiError(httpError(0)).kind).toBe('offline');
   });

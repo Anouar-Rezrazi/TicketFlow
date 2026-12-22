@@ -65,11 +65,14 @@ new accounts get the CUSTOMER role.
   Each service publishes its OpenAPI contract at `/v3/api-docs`, from which this file could be generated.
 - **Errors**: every service answers with RFC 9457 `ProblemDetail`. `toApiError` turns it into a message a
   person can act on: offline, unavailable (502/503/504, circuit breaker open), sign in needed (401),
-  not allowed (403), not found, conflict (409), invalid (400). Pages show it with a retry button where retrying is safe.
+  not allowed (403), not found, conflict (409), expired (410), invalid (400). Pages show it with a retry button where retrying is safe.
 - **Degraded mode (RF-12)**: when `event-service` is down, `booking-service` still answers with a null
   event title. The UI keeps listing bookings and says that names are temporarily missing.
-- **No blind retry on booking creation**: `POST /api/v1/bookings` is not idempotent yet, so after a timeout the UI
-  sends the user to "My bookings" before they try again, instead of offering a one-click retry.
+- **Safe booking retries**: each booking attempt sends an `Idempotency-Key` header, so a retry or a double
+  submit of the same attempt returns the booking already created instead of a second one.
+- **Holds and confirmation**: a new booking is `PENDING` and holds its seats for 10 minutes. Its page shows a
+  countdown with **Confirm booking** and **Cancel**; a hold that runs out becomes `EXPIRED` and offers to
+  book again. Confirming stands in for payment until payment-service exists.
 - **Correlation id**: every request carries an `X-Correlation-Id` header, ready for gateway and service logs
   (observability step 18).
 - **Accessibility**: keyboard-usable, skip link, labelled fields, errors tied to inputs with
@@ -82,9 +85,8 @@ These are deliberate stopgaps. Each one goes away when the matching back-end ste
 | Limit | Why | Removed by |
 |---|---|---|
 | The customer profile is not linked to the Keycloak account: the device remembers a customer number | Ownership checks (a customer sees only their own data) | step-10 |
-| Remaining seats are an indication only | The server does not check capacity yet | seat locking in booking-service (step 11 follow-up) |
 | Drafts and closed events appear in the back-office only if created or opened in this browser | `GET /api/v1/events` returns only PUBLISHED events | an organiser listing endpoint |
-| Bookings are `CONFIRMED` immediately; the "awaiting payment" state is ready in the UI but never shown | No payment-service yet | step-13 payment, step-15 saga |
+| The customer confirms a held booking with a button; no payment is taken | No payment-service yet | step-13 payment, step-15 saga |
 | Prices are shown in EUR | The API sends amounts without a currency | `APP_CONFIG.currency` in `core/api/api-config.ts` |
 
 ## Exercises

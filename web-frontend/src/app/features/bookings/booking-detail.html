@@ -8,8 +8,8 @@
   @if (justCreated()) {
     <div class="notice" data-tone="ok" role="status">
       <div class="notice__body">
-        <p class="notice__title">You're booked</p>
-        <p>Keep your booking number <strong>#{{ b.id }}</strong>; it identifies your seats.</p>
+        <p class="notice__title">Your seats are held</p>
+        <p>Confirm below within {{ holdLeft() }} to keep them. Your booking number is <strong>#{{ b.id }}</strong>.</p>
       </div>
     </div>
   }
@@ -58,17 +58,43 @@
       <h2 id="status-title" class="panel__title">Status</h2>
       @switch (b.status) {
         @case ('PENDING') {
-          <p>Your seats are held while the payment is processed. This page shows the result once it arrives.</p>
-          <button type="button" class="btn btn--ghost" (click)="load()">Refresh status</button>
+          <p>
+            Your seats are held until
+            <time [attr.datetime]="b.expiresAt">{{ b.expiresAt | date: 'shortTime' }}</time>
+            (<span class="countdown" role="timer" aria-live="off">{{ holdLeft() }}</span> left).
+            Confirm the booking to keep them; otherwise they go back on sale.
+          </p>
+          <div class="stub__actions">
+            <button type="button" class="btn btn--primary" (click)="confirmBooking()" [disabled]="busy() !== null">
+              {{ busy() === 'confirm' ? 'Confirming…' : 'Confirm booking' }}
+            </button>
+            <button type="button" class="btn btn--ghost" (click)="cancelBooking()" [disabled]="busy() !== null">
+              {{ busy() === 'cancel' ? 'Cancelling…' : 'Cancel' }}
+            </button>
+          </div>
+          <p class="hint">Payment is simulated for now: confirming stands in for paying (payment service, step 13).</p>
         }
         @case ('CONFIRMED') {
           <p>Your seats are confirmed.</p>
+          <div class="stub__actions">
+            <button type="button" class="btn btn--danger btn--small" (click)="cancelBooking()" [disabled]="busy() !== null">
+              {{ busy() === 'cancel' ? 'Cancelling…' : 'Cancel booking' }}
+            </button>
+          </div>
         }
         @case ('CANCELLED') {
           <p>This booking was cancelled and its seats were released.</p>
         }
+        @case ('EXPIRED') {
+          <p>This booking was not confirmed in time, so its seats were released.</p>
+          <div class="stub__actions">
+            <a class="btn btn--primary" [routerLink]="['/events', b.eventId]">Book again</a>
+          </div>
+        }
       }
-      <p class="hint">Simulated payment is not wired in yet (payment-service, step 13): bookings are confirmed as soon as they are created.</p>
+      @if (actionError(); as aErr) {
+        <tf-error-panel [error]="aErr" [retryable]="false" />
+      }
     </section>
 
     <footer class="stub__foot">

@@ -8,6 +8,7 @@ export type ApiErrorKind =
   | 'forbidden'
   | 'not-found'
   | 'conflict'
+  | 'expired'
   | 'invalid'
   | 'unknown';
 
@@ -72,6 +73,9 @@ export function toApiError(error: unknown): ApiError {
   }
   if (status === 409) {
     return { kind: 'conflict', status, title: 'Not possible right now', message: detail ?? 'The request conflicts with the current state.' };
+  }
+  if (status === 410) {
+    return { kind: 'expired', status, title: 'No longer available', message: detail ?? 'This item has expired.' };
   }
   if (status === 400 || status === 422) {
     return {

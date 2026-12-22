@@ -32,6 +32,16 @@ export class BookingsApi {
     return this.http.get<BookingResponse>(`${this.base}/${id}`);
   }
 
+  /** PENDING -> CONFIRMED. Stands in for a successful payment until payment-service exists. 410 if the hold expired. */
+  confirm(id: number) {
+    return this.http.post<BookingResponse>(`${this.base}/${id}/confirm`, null);
+  }
+
+  /** Cancels a PENDING or CONFIRMED booking; its seats go back on sale. */
+  cancel(id: number) {
+    return this.http.post<BookingResponse>(`${this.base}/${id}/cancel`, null);
+  }
+
   /** One page of the customer's bookings, newest first. */
   listByCustomer(customerId: number, page = 0, size = 20) {
     return this.http.get<Page<BookingResponse>>(this.base, {

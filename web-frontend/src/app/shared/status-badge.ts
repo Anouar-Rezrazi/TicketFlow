@@ -10,6 +10,7 @@ const LABELS: Record<EventStatus | BookingStatus, { label: string; tone: Tone }>
   PENDING: { label: 'Awaiting payment', tone: 'warn' },
   CONFIRMED: { label: 'Confirmed', tone: 'ok' },
   CANCELLED: { label: 'Cancelled', tone: 'bad' },
+  EXPIRED: { label: 'Expired', tone: 'muted' },
 };
 
 /** Status pill. The text always carries the meaning; color only reinforces it. */

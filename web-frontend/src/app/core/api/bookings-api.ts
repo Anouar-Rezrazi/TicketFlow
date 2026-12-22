@@ -3,14 +3,29 @@ import { inject, Injectable } from '@angular/core';
 import { APP_CONFIG } from './api-config';
 import { BookedSeatsResponse, BookingRequest, BookingResponse, Page } from './models';
 
+export const IDEMPOTENCY_HEADER = 'Idempotency-Key';
+
+/** A fresh key for one booking attempt. */
+export function newIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /** booking-service, routed by the gateway under /api/v1/bookings. */
 @Injectable({ providedIn: 'root' })
 export class BookingsApi {
   private readonly http = inject(HttpClient);
   private readonly base = `${inject(APP_CONFIG).apiBase}/bookings`;
 
-  create(request: BookingRequest) {
-    return this.http.post<BookingResponse>(this.base, request);
+  /**
+   * Holds seats. Pass the same idempotencyKey when retrying the same attempt: booking-service then
+   * returns the booking it already created instead of creating a second one.
+   */
+  create(request: BookingRequest, idempotencyKey?: string) {
+    const headers: Record<string, string> = idempotencyKey ? { [IDEMPOTENCY_HEADER]: idempotencyKey } : {};
+    return this.http.post<BookingResponse>(this.base, request, { headers });
   }
 
   get(id: number) {

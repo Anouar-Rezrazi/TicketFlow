@@ -61,7 +61,7 @@ class JwtAuthenticationTest {
     @Test
     void customerCanCreateBooking() throws Exception {
         Booking booking = booking();
-        when(bookingService.create(any(BookingRequest.class))).thenReturn(booking);
+        when(bookingService.create(any(BookingRequest.class), any())).thenReturn(booking);
         when(bookingService.getEventTitle(1L)).thenReturn("Concert");
 
         mockMvc.perform(post("/api/v1/bookings")
@@ -76,7 +76,7 @@ class JwtAuthenticationTest {
     @Test
     void adminCanCreateBooking() throws Exception {
         Booking booking = booking();
-        when(bookingService.create(any(BookingRequest.class))).thenReturn(booking);
+        when(bookingService.create(any(BookingRequest.class), any())).thenReturn(booking);
         when(bookingService.getEventTitle(1L)).thenReturn("Concert");
 
         mockMvc.perform(post("/api/v1/bookings")

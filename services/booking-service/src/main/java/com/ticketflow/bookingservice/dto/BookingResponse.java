@@ -11,11 +11,13 @@ public record BookingResponse(
         int seats,
         BookingStatus status,
         String eventTitle,
-        Instant createdAt) {
+        Instant createdAt,
+        /** End of the temporary hold while PENDING; null otherwise. */
+        Instant expiresAt) {
 
     public static BookingResponse from(Booking b, String eventTitle) {
         return new BookingResponse(b.getId(), b.getEventId(), b.getCustomerId(),
-                b.getSeats(), b.getStatus(), eventTitle, b.getCreatedAt());
+                b.getSeats(), b.getStatus(), eventTitle, b.getCreatedAt(), b.getExpiresAt());
     }
 
     public static BookingResponse from(Booking b) {

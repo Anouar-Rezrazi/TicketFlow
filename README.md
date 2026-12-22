@@ -20,6 +20,8 @@ composants déjà présents des éléments planifiés et des choix restant à va
 - **Centralized configuration**: Spring Cloud Config with dynamic refresh
 - **Inter-service communication**: declarative REST clients with OpenFeign
 - **Resilience**: circuit breaker, retry, timeout, bulkhead and fallbacks (Resilience4J)
+- **Security**: Keycloak (OpenID Connect), JWT checked by the gateway and by every service, role-based access
+- **Consistency under concurrency**: atomic seat inventory, expiring holds, idempotent requests
 - **Event-driven architecture**: asynchronous messaging with Apache Kafka
 - **Distributed transactions**: Saga pattern, Outbox pattern, idempotency
 - **Containerization**: Docker and Docker Compose
@@ -27,19 +29,21 @@ composants déjà présents des éléments planifiés et des choix restant à va
 
 ## Architecture
 
-All six currently implemented microservices are wired into the parent Maven build (`pom.xml`), Docker Compose (`infra/docker-compose.yml`), and GitHub Actions CI (`.github/workflows/ci.yml`), with dedicated PostgreSQL databases and Flyway migrations for the three persistence services.
+All six currently implemented microservices are wired into the parent Maven build (`pom.xml`), Docker Compose (`infra/docker-compose.yml`), and GitHub Actions CI (`.github/workflows/ci.yml`), with dedicated PostgreSQL databases and Flyway migrations for the three persistence services. Keycloak, with its own database, handles sign-in.
 
 | Module | Role | Key technology | Status |
 |---|---|---|---|
 | `customer-service` | Customer profiles (CRUD) | Spring Web, JPA, PostgreSQL, Flyway | Done |
 | `api-gateway` | Single entry point, Eureka & explicit routing | Spring Cloud Gateway | Done |
 | `discovery-server` | Service registry | Eureka | Done |
-| `event-service` | Events catalog (create, publish, close) | Spring Web, JPA, PostgreSQL, Flyway | Done |
+| `event-service` | Events catalog (create, publish, close); events leave the catalog once they start | Spring Web, JPA, PostgreSQL, Flyway | Done |
 | `config-server` | Centralized configuration | Spring Cloud Config | Done |
-| `booking-service` | Booking creation & event lookup (seat locking planned) | Spring Web, JPA, PostgreSQL, Flyway, OpenFeign, Resilience4J | Done (core) |
+| `booking-service` | Bookings: atomic seat inventory, 10-minute holds, confirm/cancel, idempotent creation | Spring Web, JPA, PostgreSQL, Flyway, OpenFeign, Resilience4J | Done (payment pending) |
+| `security-common` | Shared library: maps Keycloak realm roles to Spring Security authorities | Spring Security | Done |
+| Keycloak | Identity provider: accounts, sign-in, sign-up, roles, JWT | Keycloak 26 (realm `ticketflow`) | Done |
 | `payment-service` | Simulated payment provider (random failures) | Resilience4J | Planned |
 | `notification-service` | Confirmation emails/SMS | Kafka consumer | Planned |
-| `web-frontend` | Event catalog, customer booking journey, organiser back-office | Angular 22, nginx | In progress (see [`web-frontend/README.md`](web-frontend/README.md)) |
+| `web-frontend` | Event catalog, sign-in, customer booking journey, organiser back-office | Angular 22, nginx | Done for the current back end (see [`web-frontend/README.md`](web-frontend/README.md)) |
 | `ai-assistant-service` | Read-only assistant via Telegram | Cloud AI provider + Telegram Bot API (to be confirmed) | Planned |
 
 ## Roadmap
@@ -57,13 +61,13 @@ Each step is developed on a `feature/step-XX-...` branch and frozen with a `step
 | `step-06-persistence` | PostgreSQL per service + Flyway migrations | Done |
 | `step-07-api-contract` | `/api/v1`, OpenAPI, explicit gateway routes | Done |
 | `step-08-security` | Keycloak, JWT, roles | Done |
-| `step-09-catalog` | Catalog features (search, pagination) | Partial (text and venue search, pagination done; date, category and price filters pending) |
+| `step-09-catalog` | Catalog features (search, pagination) | Partial (text and venue search, pagination, past events hidden; date, category and price filters pending) |
 | `step-10-customer-profile` | Customer profile bound to the identity | Planned |
-| `step-11-booking` | `booking-service` + OpenFeign | Done |
+| `step-11-booking` | `booking-service` + OpenFeign, atomic seat inventory, expiring holds, confirm/cancel | Done |
 | `step-12-resilience` | Resilience4J (circuit breaker, retry, time limiter, fallback) | Done |
 | `step-13-payment` | Simulated payment service | Planned |
 | `step-14-kafka` | Versioned events, outbox, DLT | Planned |
-| `step-15-saga` | Saga, idempotency | Planned |
+| `step-15-saga` | Saga, idempotency | Partial (idempotent booking creation done; saga pending) |
 | `step-16-ticket` | Ticket issuing | Planned |
 | `step-17-notification` | `notification-service` | Planned |
 | `step-18-observability` | Tracing and metrics | Planned |
@@ -71,29 +75,47 @@ Each step is developed on a `feature/step-XX-...` branch and frozen with a `step
 | `step-20-assistant` | AI assistant | Planned |
 | `step-21-telegram-link` | Telegram account linking | Planned |
 | `step-22-reports` | Reports | Planned |
-| `step-23-web-catalog` | Angular catalog | Planned |
-| `step-24-web-client` | Angular customer journey | Planned |
-| `step-25-web-admin` | Angular back-office | Planned |
+| `step-23-web-catalog` | Angular catalog | Done |
+| `step-24-web-client` | Angular customer journey | Partial (sign-in, booking, confirm/cancel done; payment and tickets pending) |
+| `step-25-web-admin` | Angular back-office | Partial (create, edit, publish, close; organiser event listing pending) |
 | `step-26-docs-demo` | Documentation and demo | Planned |
 
 To follow a lesson, check out its tag: `git checkout step-01-customer-service`.
-Start order with Docker Compose is handled for you: `config-server`, `discovery-server`, then the business services (`customer-service`, `event-service`, `booking-service`, `api-gateway`), then `web-frontend` (http://localhost:4200).
 
-Once running, each business service documents its API (OpenAPI / Swagger UI):
-[customer](http://localhost:8081/swagger-ui.html) · [event](http://localhost:8082/swagger-ui.html) · [booking](http://localhost:8083/swagger-ui.html).
+## Security
+
+Keycloak (http://localhost:8180, realm `ticketflow`) manages accounts, sign-in and roles. The web app signs
+users in with the authorization code flow and PKCE; every API call then carries a JWT, checked by the
+gateway **and** again by each service (signature, issuer, audience `ticketflow-api`, expiry).
+
+| Role | Can |
+|---|---|
+| visitor (no token) | browse published events, see availability, create a customer profile |
+| `CUSTOMER` | everything above, plus book, confirm and cancel bookings, read and update a profile |
+| `ORGANIZER` | create, edit, publish and close events |
+| `ADMIN` | everything, plus list and delete customers |
+
+Anyone can create an account from the web app ("Create account"): new accounts get the `CUSTOMER` role.
+The realm also imports three demo users, `customer`, `organizer` and `admin`, whose password is
+`KEYCLOAK_DEMO_PASSWORD` from `infra/.env`.
+
+> Roles are enforced, ownership is not yet: a signed-in customer is not bound to their customer profile, so
+> they could read another customer's data by its number. Binding the profile to the Keycloak account is
+> `step-10-customer-profile`.
 
 ## Tech stack
 
-Java 21 · Spring Boot 4 · Spring Cloud 2025.1 · Resilience4J · Apache Kafka ·
-PostgreSQL · Docker / Docker Compose · Spring AI (later)
+Java 21 · Spring Boot 4 · Spring Cloud 2025.1 · Resilience4J · Keycloak · PostgreSQL ·
+Angular 22 · Docker / Docker Compose · Apache Kafka (later) · Spring AI (later)
 
 ## Repository structure
 
     ticketflow/
     ├── docs/            # lessons, ADRs, templates
-    ├── infra/           # docker-compose and infrastructure config
+    ├── infra/           # docker-compose, .env.example, Keycloak realm (keycloak/ticketflow-realm.json)
     ├── config-repo/     # configuration served by the config server
-    └── services/        # one folder per microservice, each with its own README
+    ├── services/        # one folder per microservice (+ security-common), each with its own README
+    └── web-frontend/    # Angular app, served by nginx
 
 Every module is independently runnable and testable, and documents itself in
 its own `README.md`.
@@ -104,7 +126,38 @@ Prerequisites: JDK 21, Maven (or the included wrapper), Docker. Node.js 24+ only
 
     git clone https://github.com/<your-user>/ticketflow.git
     cd ticketflow
-    mvn clean verify
+    ./mvnw clean verify          # builds and tests every service (Testcontainers needs Docker running)
+
+### Run the whole platform
+
+1. Copy `infra/.env.example` to `infra/.env` and fill in every value: the PostgreSQL credentials, the Keycloak
+   database and admin credentials, and `KEYCLOAK_DEMO_PASSWORD`. `infra/.env` is ignored by git; never commit it.
+2. Start everything:
+
+        docker compose --env-file infra/.env -f infra/docker-compose.yml up -d --build
+
+   The first start takes a few minutes; Keycloak is the slowest. Docker Compose handles the start order.
+3. Open the app and sign in as `customer`, `organizer` or `admin` (or create an account).
+
+| URL | What |
+|---|---|
+| http://localhost:4200 | Web app |
+| http://localhost:8080 | API gateway (`/api/v1/...`) |
+| http://localhost:8180/admin | Keycloak admin console (`KEYCLOAK_ADMIN_USER` / `KEYCLOAK_ADMIN_PASSWORD`), realm `ticketflow` |
+| http://localhost:8761 | Eureka dashboard |
+| http://localhost:8081/swagger-ui.html · [8082](http://localhost:8082/swagger-ui.html) · [8083](http://localhost:8083/swagger-ui.html) | OpenAPI docs of customer, event and booking services (direct ports, not routed by the gateway) |
+
+To stop: same command with `down` instead of `up -d --build`. The data stays in Docker volumes.
+
+### A booking, end to end
+
+1. A customer books seats on a published event. The booking is `PENDING` and **holds** its seats for
+   10 minutes (`BOOKING_HOLD_TTL`); seats are taken atomically, so the last seat can never be sold twice.
+2. The customer confirms it (`CONFIRMED`) or cancels it (`CANCELLED`, seats released). Confirming stands in
+   for payment until `payment-service` exists.
+3. A hold that is not confirmed in time becomes `EXPIRED` and its seats go back on sale.
+4. Repeating the same booking request with the same `Idempotency-Key` header returns the booking already
+   created instead of a second one.
 
 ## Who is this for?
 

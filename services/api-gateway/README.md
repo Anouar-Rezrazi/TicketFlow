@@ -63,7 +63,7 @@ The following endpoints are public:
 
 Other configured API endpoints require a valid JWT:
 
-- `CUSTOMER` or `ADMIN` can read/update a customer profile and create/read/list bookings.
+- `CUSTOMER` or `ADMIN` can read/update a customer profile and create, read, list, confirm and cancel bookings.
 - `ADMIN` can list and delete customers.
 - `ORGANIZER` or `ADMIN` can create/update/publish/close events.
 - An authenticated JWT without a realm role can access diagnostic endpoints such as
@@ -71,10 +71,6 @@ Other configured API endpoints require a valid JWT:
 
 JWT validation is performed at the gateway and independently in each backend service.
 The gateway is therefore not the only security boundary.
-
-These role rules describe the Gateway authorization policy. Booking Service currently has a
-known discrepancy: its `GET /api/v1/bookings` endpoint also permits `ORGANIZER`, unlike the
-Gateway.
 
 This is the implemented Step 08 role policy; it does not claim that every future Cahier des
 Charges security requirement is complete.

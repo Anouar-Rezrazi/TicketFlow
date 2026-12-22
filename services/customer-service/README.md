@@ -4,7 +4,7 @@
 
 ## Concept illustrated
 A standalone Spring Boot REST service with its own database. It owns customer
-data (name, email, phone). Authentication will be delegated to Keycloak later;
+data (name, email, phone). Authentication is delegated to Keycloak (`step-08-security`);
 this service only manages the business profile.
 
 ## Overview
@@ -34,6 +34,16 @@ gateway uses in `lb://customer-service`, so nobody needs to know its host or por
   logs registration errors.
 
 Errors follow RFC 9457 (`ProblemDetail`): 400 validation, 404 not found, 409 duplicate email.
+
+## Security
+The service is a JWT resource server (Keycloak realm `ticketflow`, audience `ticketflow-api`):
+- public: `POST /api/v1/customers` (create a profile), health, OpenAPI docs;
+- `CUSTOMER` or `ADMIN`: `GET` and `PUT /api/v1/customers/{id}`;
+- `ADMIN`: list and delete customers;
+- any valid token: the diagnostic endpoints `whoami` and `config-demo`.
+
+The profile is not bound to the Keycloak account yet, so a customer could read another profile by its id.
+Binding it (and checking ownership) is `step-10-customer-profile`.
 
 ## API contract (OpenAPI)
 With the service running: interactive documentation at http://localhost:8081/swagger-ui.html, raw contract at
@@ -68,7 +78,7 @@ and look for `CUSTOMER-SERVICE` on http://localhost:8761 (up to ~30 s).
       -d '{"firstName":"Sara","lastName":"Idrissi","email":"sara@example.com"}'
 
 ## Run with Docker
-Copy `infra/.env.example` to `infra/.env` and set `POSTGRES_PASSWORD`, then run:
+Copy `infra/.env.example` to `infra/.env` and fill in its values, then run:
 
     docker compose --env-file infra/.env -f infra/docker-compose.yml up --build customer-service
 

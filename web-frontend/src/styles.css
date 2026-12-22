@@ -386,6 +386,18 @@ main:focus {
   opacity: 0.55;
 }
 
+.stub__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block: var(--space-3);
+}
+
+.countdown {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 .btn--primary {
   background: var(--accent);
   color: #fff;

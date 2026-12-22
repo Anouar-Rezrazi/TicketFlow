@@ -26,6 +26,19 @@ describe('App shell', () => {
     expect(el.querySelector('.skip-link')?.getAttribute('href')).toBe('#main');
   });
 
+  it('shows the highest role of the signed-in user next to their name', async () => {
+    const auth = TestBed.inject(Auth);
+    vi.spyOn(auth, 'isLoggedIn').mockReturnValue(true);
+    vi.spyOn(auth, 'displayName').mockReturnValue('Ada');
+    vi.spyOn(auth, 'roles').mockReturnValue(['CUSTOMER', 'ADMIN', 'ORGANIZER']);
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const badge = (fixture.nativeElement as HTMLElement).querySelector('.account .role-badge');
+
+    expect(badge?.textContent?.trim()).toBe('Admin');
+    expect(badge?.getAttribute('data-role')).toBe('ADMIN');
+  });
+
   it('invites a signed-out visitor to sign in or create an account', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
@@ -38,10 +51,12 @@ describe('App shell', () => {
     vi.spyOn(auth, 'isLoggedIn').mockReturnValue(true);
     vi.spyOn(auth, 'displayName').mockReturnValue('Olivia');
     vi.spyOn(auth, 'hasAnyRole').mockReturnValue(true);
+    vi.spyOn(auth, 'roles').mockReturnValue(['CUSTOMER', 'ORGANIZER']);
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
 
+    expect(el.querySelector('.role-badge')?.textContent?.trim()).toBe('Organiser');
     const links = [...el.querySelectorAll('nav[aria-label="Main"] a')].map((a) => a.textContent?.trim());
     expect(links).toEqual(['Events', 'My bookings', 'Organise']);
     expect(el.querySelector('.account')?.textContent).toContain('Olivia');

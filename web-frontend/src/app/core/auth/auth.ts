@@ -59,6 +59,15 @@ export class Auth {
     return c ? c.name?.trim() || c.preferred_username || c.email || null : null;
   });
 
+  /**
+   * The highest role of the signed-in user, for display. An organiser or an admin usually has
+   * CUSTOMER too (it is Keycloak's default role), so only the highest one is shown.
+   */
+  readonly mainRole = computed<Role | null>(() => {
+    const mine = this.roles();
+    return (['ADMIN', 'ORGANIZER', 'CUSTOMER'] as const).find((r) => mine.includes(r)) ?? null;
+  });
+
   hasAnyRole(...roles: Role[]): boolean {
     const mine = this.roles();
     return roles.some((r) => mine.includes(r));

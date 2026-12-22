@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { Auth } from './core/auth/auth';
+import { Auth, Role } from './core/auth/auth';
 import { CustomerSession } from './core/session/customer-session';
 
 @Component({
@@ -18,4 +18,5 @@ export class App {
     this.auth.logout();
   }
   protected readonly year = new Date().getFullYear();
+  protected readonly roleLabels: Record<Role, string> = { ADMIN: 'Admin', ORGANIZER: 'Organiser', CUSTOMER: 'Customer' };
 }

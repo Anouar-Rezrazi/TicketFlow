@@ -24,6 +24,9 @@
           } @else {
             <span class="account__name">Profile</span>
           }
+          @if (auth.mainRole(); as role) {
+            <span class="role-badge" [attr.data-role]="role">{{ roleLabels[role] }}</span>
+          }
         </a>
         <button type="button" class="link-btn" (click)="signOut()">Sign out</button>
       </div>

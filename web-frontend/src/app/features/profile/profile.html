@@ -59,36 +59,23 @@
     </section>
 
     <aside class="side-stack">
-      @if (editing()) {
-        <section class="panel panel--quiet" aria-labelledby="device-title">
-          <h2 id="device-title" class="panel__title">On this device</h2>
-          <p>Your customer number is <strong>{{ session.customer()!.id }}</strong>. Use it to find your bookings on another device.</p>
+      <section class="panel panel--quiet" aria-labelledby="account-title">
+        <h2 id="account-title" class="panel__title">Linked to your account</h2>
+        <p>
+          This profile belongs to the account you signed in with@if (auth.displayName(); as name) { (<strong>{{ name }}</strong>)}.
+          It follows you on every device, and only you can see it and your bookings.
+        </p>
+        @if (editing()) {
           <div class="actions">
             <a class="btn btn--ghost" routerLink="/bookings">My bookings</a>
-            <button type="button" class="btn btn--ghost" (click)="signOut()">Forget this profile</button>
           </div>
-        </section>
-      } @else {
-        <section class="panel panel--quiet" aria-labelledby="lookup-title">
-          <h2 id="lookup-title" class="panel__title">Already have a profile?</h2>
-          <form (submit)="$event.preventDefault(); lookup()" novalidate>
-            <div class="field">
-              <label for="lookup">Customer number</label>
-              <input id="lookup" inputmode="numeric" autocomplete="off" placeholder="e.g. 12"
-                     [value]="lookupId()" (input)="onLookupInput($event)"
-                     [attr.aria-invalid]="lookupError() ? true : null" aria-describedby="lookup-error" />
-              <p id="lookup-error" class="field__error" aria-live="polite">{{ lookupError() }}</p>
-            </div>
-            <button type="submit" class="btn btn--ghost" [disabled]="lookingUp()">
-              {{ lookingUp() ? 'Looking up…' : 'Use this profile' }}
-            </button>
-          </form>
-        </section>
-      }
-      <p class="hint">
-        Your profile is not linked to your sign-in account yet (planned for step 10): this device
-        remembers your customer number.
-      </p>
+        } @else {
+          <p class="hint">
+            Made a profile before accounts were linked? Use the same email as your account: if that
+            email is verified, your old profile and its bookings are picked up again.
+          </p>
+        }
+      </section>
     </aside>
   </div>
 }

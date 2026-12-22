@@ -53,7 +53,8 @@ class BookingListingTest {
     }
 
     private static MockHttpServletRequestBuilder authenticated(MockHttpServletRequestBuilder request) {
-        return request.header("Authorization", "Bearer " + JWT.validToken());
+        // Listing by customer or by event is for administrators (step-10).
+        return request.header("Authorization", "Bearer " + JWT.validToken("ADMIN"));
     }
 
     @BeforeEach

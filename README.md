@@ -62,7 +62,7 @@ Each step is developed on a `feature/step-XX-...` branch and frozen with a `step
 | `step-07-api-contract` | `/api/v1`, OpenAPI, explicit gateway routes | Done |
 | `step-08-security` | Keycloak, JWT, roles | Done |
 | `step-09-catalog` | Catalog features (search, pagination) | Partial (text and venue search, pagination, past events hidden; date, category and price filters pending) |
-| `step-10-customer-profile` | Customer profile bound to the identity | Planned |
+| `step-10-customer-profile` | Customer profile bound to the identity | Done: one profile per Keycloak account, `/me` endpoints, ownership checks |
 | `step-11-booking` | `booking-service` + OpenFeign, atomic seat inventory, expiring holds, confirm/cancel | Done |
 | `step-12-resilience` | Resilience4J (circuit breaker, retry, time limiter, fallback) | Done |
 | `step-13-payment` | Simulated payment service | Planned |
@@ -90,18 +90,29 @@ gateway **and** again by each service (signature, issuer, audience `ticketflow-a
 
 | Role | Can |
 |---|---|
-| visitor (no token) | browse published events, see availability, create a customer profile |
-| `CUSTOMER` | everything above, plus book, confirm and cancel bookings, read and update a profile |
+| visitor (no token) | browse published events, see availability |
+| `CUSTOMER` | everything above, plus create and update **their own** profile, and book, see, confirm and cancel **their own** bookings |
 | `ORGANIZER` | create, edit, publish and close events |
-| `ADMIN` | everything, plus list and delete customers |
+| `ADMIN` | everything, plus see and change any profile or booking, list and delete customers, list bookings by customer or event |
 
 Anyone can create an account from the web app ("Create account"): new accounts get the `CUSTOMER` role.
 The realm also imports three demo users, `customer`, `organizer` and `admin`, whose password is
 `KEYCLOAK_DEMO_PASSWORD` from `infra/.env`.
 
-> Roles are enforced, ownership is not yet: a signed-in customer is not bound to their customer profile, so
-> they could read another customer's data by its number. Binding the profile to the Keycloak account is
-> `step-10-customer-profile`.
+### Ownership (step-10)
+A role says *what kind* of user you are; ownership says *whose data* you may touch. Each customer profile
+is linked to one Keycloak account through the token's `sub` claim (the account's id), and each booking
+records the account that made it.
+
+- The web app no longer sends or remembers a customer number. It asks for "mine": `GET /api/v1/customers/me`
+  and `GET /api/v1/bookings/me`.
+- To book, booking-service asks customer-service which profile belongs to the caller, forwarding the
+  caller's own token. A request for someone else's profile is refused (403).
+- Someone else's profile or booking answers **404**, not 403, so its existence is not revealed.
+- These checks happen in the services, which know who owns what; the gateway only checks roles.
+- Profiles and bookings created before step-10 have no owner. A profile is linked again when its owner
+  creates a profile with the same email **and** Keycloak has verified that email; older bookings stay
+  visible to administrators only.
 
 ## Tech stack
 

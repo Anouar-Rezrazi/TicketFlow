@@ -17,14 +17,15 @@
 - **Port:** 8083
 - **Database:** PostgreSQL (`ticketflow_bookings`), schema managed by Flyway (`V1__init.sql`,
   `V2__inventory_holds_idempotency.sql`)
-- **Depends on:** `booking-db` (PostgreSQL), `event-service` (through Eureka), `discovery-server` (8761),
+- **Depends on:** `booking-db` (PostgreSQL), `event-service` and `customer-service` (through Eureka), `discovery-server` (8761),
   Keycloak (token keys), `config-server` (8888, optional)
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/v1/bookings` | Hold seats: `{"eventId":1,"customerId":4,"seats":2}`. Optional `Idempotency-Key` header. 201 + `PENDING` booking with its `expiresAt` |
-| GET | `/api/v1/bookings/{id}` | One booking, with its event title |
-| GET | `/api/v1/bookings?customerId=` or `?eventId=` | Bookings of a customer or of an event, newest first. Paginated: `?page=0&size=20` (size max 100) |
+| POST | `/api/v1/bookings` | Hold seats for the signed-in account's profile: `{"eventId":1,"seats":2}`. Optional `Idempotency-Key` header. 201 + `PENDING` booking with its `expiresAt` |
+| GET | `/api/v1/bookings/me` | The signed-in account's bookings, newest first. Paginated: `?page=0&size=20` (size max 100) |
+| GET | `/api/v1/bookings/{id}` | One booking, with its event title: its owner or an administrator, otherwise 404 |
+| GET | `/api/v1/bookings?customerId=` or `?eventId=` | Bookings of a customer or of an event, newest first (administrators). Paginated |
 | POST | `/api/v1/bookings/{id}/confirm` | `PENDING -> CONFIRMED` (stands in for payment until `payment-service` exists) |
 | POST | `/api/v1/bookings/{id}/cancel` | `PENDING` or `CONFIRMED` `-> CANCELLED`; the seats go back on sale |
 | GET | `/api/v1/bookings/booked-seats?eventId=` | Seats held by the active (`PENDING` and `CONFIRMED`) bookings of an event |
@@ -61,10 +62,20 @@ does not exist" (409).
 ## Security
 JWT resource server (Keycloak realm `ticketflow`, audience `ticketflow-api`):
 - public: `GET /api/v1/bookings/booked-seats`, health, OpenAPI docs;
-- `CUSTOMER` or `ADMIN`: create, read and list bookings;
-- confirm and cancel: any valid token on this port; the gateway restricts them to `CUSTOMER` or `ADMIN`.
+- `CUSTOMER` or `ADMIN`: create bookings, `GET /me`, read, confirm and cancel a booking;
+- `ADMIN`: list bookings by customer or by event.
 
-A customer is not bound to their bookings yet: ownership checks are `step-10-customer-profile`.
+### Ownership (step-10)
+- Each booking stores the account that made it (`owner_id`, the token's `sub`; migration `V3`).
+- **Creating:** `CurrentCustomer` asks customer-service for the caller's profile
+  (`GET /api/v1/customers/me`, through `CustomerClient`) and books for that profile. A `customerId` in the
+  body is optional; if it names another profile the answer is 403. No profile yet: 409 "No customer
+  profile". customer-service unreachable: 503.
+- `CustomerClient` forwards the caller's own token as an explicit header parameter. Reading it from the
+  security context would not work: with the circuit breaker on, the call runs on another thread.
+- **Reading, confirming, cancelling:** only the owner or an administrator; anyone else gets 404, so the
+  booking's existence is not revealed. The idempotency replay is per customer, as before.
+- Bookings made before step-10 have no owner: only administrators can see them.
 
 ## API contract (OpenAPI)
 With the service running: http://localhost:8083/swagger-ui.html, raw contract at

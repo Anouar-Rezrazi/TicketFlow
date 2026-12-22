@@ -76,10 +76,13 @@
           <p>Sign in to book seats.</p>
           <button type="button" class="btn btn--primary btn--block" (click)="auth.login(profileLink())">Sign in</button>
           <p class="hint">New here? <button type="button" class="link-btn" (click)="auth.register(profileLink())">Create an account</button>.</p>
+        } @else if (session.loading() && !session.hasProfile()) {
+          <p class="muted" role="status">Loading your profile…</p>
+        } @else if (session.error(); as sErr) {
+          <tf-error-panel [error]="sErr" (retry)="session.refresh()" />
         } @else if (!session.hasProfile()) {
           <p>Create your customer profile to book. It takes a few seconds.</p>
           <a class="btn btn--primary btn--block" routerLink="/profile" [queryParams]="{ returnUrl: profileLink() }">Create profile</a>
-          <p class="hint">Already have one? <a routerLink="/profile" [queryParams]="{ returnUrl: profileLink() }">Use your customer number</a>.</p>
         } @else {
           <form (submit)="$event.preventDefault(); book()" novalidate>
             <div class="field">
@@ -112,8 +115,7 @@
             <button type="submit" class="btn btn--primary btn--block" [disabled]="!!seatsError() || submitting()">
               {{ submitting() ? 'Booking…' : 'Book now' }}
             </button>
-            <p class="hint">Booking as {{ session.displayName() ?? 'customer #' + session.customerId() }}.
-              <a routerLink="/profile">Not you?</a></p>
+            <p class="hint">Booking as {{ session.displayName() }}. <a routerLink="/profile">Edit profile</a></p>
           </form>
         }
       </div>

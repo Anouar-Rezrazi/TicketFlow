@@ -71,6 +71,11 @@ public final class JwtTestSupport {
         return token(Instant.now().plusSeconds(300), AUDIENCE, List.of(roles));
     }
 
+    /** A token of a given account (sub) with its email, as Keycloak issues it. */
+    public String tokenFor(String subject, String email, boolean emailVerified, String... roles) {
+        return token(Instant.now().plusSeconds(300), AUDIENCE, List.of(roles), subject, email, emailVerified);
+    }
+
     public String expiredToken() {
         return token(Instant.now().minusSeconds(300), AUDIENCE, List.of("CUSTOMER"));
     }
@@ -84,10 +89,19 @@ public final class JwtTestSupport {
     }
 
     private String token(Instant expiration, String audience, List<String> roles) {
+        return token(expiration, audience, roles, "test-user", null, false);
+    }
+
+    private String token(Instant expiration, String audience, List<String> roles,
+                         String subject, String email, boolean emailVerified) {
         try {
-            JWTClaimsSet claims = new JWTClaimsSet.Builder()
+            JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder();
+            if (email != null) {
+                builder.claim("email", email).claim("email_verified", emailVerified);
+            }
+            JWTClaimsSet claims = builder
                     .issuer(ISSUER)
-                    .subject("test-user")
+                    .subject(subject)
                     .audience(List.of(audience))
                     .issueTime(Date.from(Instant.now()))
                     .expirationTime(Date.from(expiration))

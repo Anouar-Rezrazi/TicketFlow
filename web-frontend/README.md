@@ -22,9 +22,9 @@ origin, the gateway needs no CORS rules.
 |---|---|---|
 | `/events` | Catalogue: published events, text search, venue filter and pages (all server-side) | `GET /api/v1/events?q=&venue=&page=`, `GET /api/v1/events/venues` |
 | `/events/:id` | Event detail, availability and booking form | `GET /api/v1/events/{id}`, `GET /api/v1/bookings/booked-seats?eventId=`, `POST /api/v1/bookings` |
-| `/bookings` | My bookings | `GET /api/v1/bookings?customerId=&page=` |
+| `/bookings` | My bookings | `GET /api/v1/bookings/me?page=` |
 | `/bookings/:id` | Booking status | `GET /api/v1/bookings/{id}`, `GET /api/v1/events/{id}` |
-| `/profile` | Create/update profile, or reuse one by customer number | `POST/PUT/GET /api/v1/customers` |
+| `/profile` | Create or update the signed-in account's profile | `GET/PUT /api/v1/customers/me`, `POST /api/v1/customers` |
 | `/admin/events` | Back-office list: publish, close | `GET /api/v1/events`, `GET /api/v1/events/admin/{id}`, `POST /api/v1/events/{id}/publish\|close` |
 | `/admin/events/new`, `/admin/events/:id/edit` | Event form | `GET /api/v1/events/admin/{id}`, `POST /api/v1/events`, `PUT /api/v1/events/{id}` |
 
@@ -84,7 +84,6 @@ These are deliberate stopgaps. Each one goes away when the matching back-end ste
 
 | Limit | Why | Removed by |
 |---|---|---|
-| The customer profile is not linked to the Keycloak account: the device remembers a customer number | Ownership checks (a customer sees only their own data) | step-10 |
 | Drafts and closed events appear in the back-office only if created or opened in this browser | `GET /api/v1/events` returns only PUBLISHED events | an organiser listing endpoint |
 | The customer confirms a held booking with a button; no payment is taken | No payment-service yet | step-13 payment, step-15 saga |
 | Prices are shown in EUR | The API sends amounts without a currency | `APP_CONFIG.currency` in `core/api/api-config.ts` |

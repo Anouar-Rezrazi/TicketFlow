@@ -42,6 +42,10 @@ public class Booking {
     @Column(length = 100, updatable = false)
     private String idempotencyKey;
 
+    /** Keycloak user id ("sub") of the account that made the booking; null for older bookings. */
+    @Column(length = 64, updatable = false)
+    private String ownerId;
+
     protected Booking() {
         // required by JPA
     }
@@ -52,6 +56,13 @@ public class Booking {
 
     /** A temporary hold: PENDING until {@code expiresAt}. */
     public Booking(Long eventId, Long customerId, int seats, Instant expiresAt, String idempotencyKey) {
+        this(eventId, customerId, seats, expiresAt, idempotencyKey, null);
+    }
+
+    /** A temporary hold made by the account {@code ownerId}. */
+    public Booking(Long eventId, Long customerId, int seats, Instant expiresAt, String idempotencyKey,
+                   String ownerId) {
+        this.ownerId = ownerId;
         this.eventId = eventId;
         this.customerId = customerId;
         this.seats = seats;
@@ -67,6 +78,10 @@ public class Booking {
     /** True when a replay of the same Idempotency-Key carries the same request. */
     public boolean sameRequestAs(Long eventId, Long customerId, int seats) {
         return this.eventId.equals(eventId) && this.customerId.equals(customerId) && this.seats == seats;
+    }
+
+    public boolean isOwnedBy(String subject) {
+        return ownerId != null && ownerId.equals(subject);
     }
 
     public void confirm() {
@@ -101,4 +116,5 @@ public class Booking {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getExpiresAt() { return expiresAt; }
     public String getIdempotencyKey() { return idempotencyKey; }
+    public String getOwnerId() { return ownerId; }
 }

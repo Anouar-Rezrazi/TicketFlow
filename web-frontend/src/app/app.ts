@@ -14,7 +14,7 @@ export class App {
   protected readonly auth = inject(Auth);
 
   protected signOut(): void {
-    this.session.forget(); // the next person on this device must not inherit the customer number
+    this.session.forget(); // the next person on this device must not see this profile
     this.auth.logout();
   }
   protected readonly year = new Date().getFullYear();

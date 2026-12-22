@@ -36,16 +36,17 @@ public class SecurityConfig {
                                 "/api/v1/events/venues",
                                 "/api/v1/events/{id}")
                         .permitAll()
-                        .pathMatchers(HttpMethod.POST,
-                                "/api/v1/customers",
-                                "/api/v1/customers/")
-                        .permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/v1/bookings/booked-seats")
                         .permitAll()
                         .pathMatchers(HttpMethod.GET,
                                 "/api/v1/customers/whoami",
                                 "/api/v1/customers/config-demo")
                         .authenticated()
+                        // step-10: a profile belongs to an account, so creating one requires signing in.
+                        .pathMatchers(HttpMethod.POST, "/api/v1/customers", "/api/v1/customers/")
+                        .hasAnyRole("CUSTOMER", "ADMIN")
+                        .pathMatchers("/api/v1/customers/me")
+                        .hasAnyRole("CUSTOMER", "ADMIN")
                         .pathMatchers(HttpMethod.GET, "/api/v1/customers")
                         .hasRole("ADMIN")
                         .pathMatchers(HttpMethod.DELETE, "/api/v1/customers/{id}")
@@ -64,6 +65,10 @@ public class SecurityConfig {
                         .hasAnyRole("ORGANIZER", "ADMIN")
                         .pathMatchers(HttpMethod.POST, "/api/v1/events/{id}/close")
                         .hasAnyRole("ORGANIZER", "ADMIN")
+                        // Listing any customer's or event's bookings is for administrators (step-10);
+                        // a customer lists their own with GET /api/v1/bookings/me.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/bookings", "/api/v1/bookings/")
+                        .hasRole("ADMIN")
                         .pathMatchers("/api/v1/bookings/**")
                         .hasAnyRole("CUSTOMER", "ADMIN")
                         .anyExchange().denyAll())

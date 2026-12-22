@@ -157,7 +157,7 @@ export class EventDetail {
     this.bookingError.set(null);
     const key = (this.attemptKey ??= newIdempotencyKey());
     this.bookingsApi
-      .create({ eventId: event.id, customerId, seats: this.seats() }, key)
+      .create({ eventId: event.id, seats: this.seats() }, key) // booked for the signed-in account's profile
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (booking) => {

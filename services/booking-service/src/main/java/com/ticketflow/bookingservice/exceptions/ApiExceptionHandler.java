@@ -62,6 +62,23 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /** TP5: event-service is down or circuit breaker is open → 503. */
+    @ExceptionHandler(NoCustomerProfileException.class)
+    ProblemDetail handleNoProfile(NoCustomerProfileException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("No customer profile");
+        return problem;
+    }
+
+    @ExceptionHandler(NotYourCustomerException.class)
+    ProblemDetail handleNotYourCustomer(NotYourCustomerException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
+    @ExceptionHandler(CustomerServiceUnavailableException.class)
+    ProblemDetail handleCustomerServiceUnavailable(CustomerServiceUnavailableException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    }
+
     @ExceptionHandler(EventServiceUnavailableException.class)
     ProblemDetail handleEventServiceUnavailable(EventServiceUnavailableException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());

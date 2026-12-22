@@ -1,55 +1,56 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { ApiError, toApiError } from '../api/api-error';
 import { CustomersApi } from '../api/customers-api';
-import { Auth } from '../auth/auth';
 import { CustomerResponse } from '../api/models';
-import { readStored, writeStored } from '../storage';
+import { Auth } from '../auth/auth';
+import { writeStored } from '../storage';
 
-const STORAGE_KEY = 'ticketflow.customerId';
+/** Where the app used to remember a customer number before step-10. */
+const LEGACY_STORAGE_KEY = 'ticketflow.customerId';
 
 /**
- * The customer this browser acts for.
+ * The customer profile of the signed-in account.
  *
- * Signing in (Keycloak) proves who the user is, but the customer profile is not bound to the
- * Keycloak account yet (step-10): the app still remembers the customer id on this device.
- * The services require a signed-in user with the CUSTOMER role, not the owner of the profile.
+ * Since step-10 a profile belongs to a Keycloak account, so the app simply asks customer-service
+ * for "mine" (GET /customers/me) whenever someone signs in. Nothing is remembered in the browser:
+ * the same profile follows the user on every device, and nobody can pick someone else's.
  */
 @Injectable({ providedIn: 'root' })
 export class CustomerSession {
   private readonly api = inject(CustomersApi);
   private readonly auth = inject(Auth);
+  private request?: Subscription;
 
-  private readonly _customerId = signal<number | null>(parseId(readStored(STORAGE_KEY)));
   private readonly _customer = signal<CustomerResponse | null>(null);
   private readonly _loading = signal(false);
   private readonly _error = signal<ApiError | null>(null);
 
-  readonly customerId = this._customerId.asReadonly();
   readonly customer = this._customer.asReadonly();
   readonly loading = this._loading.asReadonly();
   readonly error = this._error.asReadonly();
-  readonly hasProfile = computed(() => this._customerId() !== null);
+  readonly customerId = computed(() => this._customer()?.id ?? null);
+  readonly hasProfile = computed(() => this._customer() !== null);
   readonly displayName = computed(() => {
     const c = this._customer();
     return c ? `${c.firstName} ${c.lastName}` : null;
   });
 
   constructor() {
-    // Reading a profile needs a token: without one it would only produce a 401.
-    if (this._customerId() !== null && this.auth.isLoggedIn()) {
-      this.refresh();
-    }
+    writeStored(LEGACY_STORAGE_KEY, null); // the customer number is no longer kept on the device
+    // Load the profile when someone signs in, drop it when they sign out.
+    effect(() => {
+      const signedIn = this.auth.isLoggedIn();
+      untracked(() => (signedIn ? this.refresh() : this.forget()));
+    });
   }
 
-  /** Reloads the remembered profile; forgets it if customer-service no longer knows it. */
+  /** Loads the signed-in account's profile. No profile yet (404) is not an error. */
   refresh(): void {
-    const id = this._customerId();
-    if (id === null) {
-      return;
-    }
+    this.request?.unsubscribe();
     this._loading.set(true);
     this._error.set(null);
-    this.api.get(id).subscribe({
+    this.request = this.api.me().subscribe({
       next: (customer) => {
         this._customer.set(customer);
         this._loading.set(false);
@@ -58,7 +59,7 @@ export class CustomerSession {
         const apiError = toApiError(err);
         this._loading.set(false);
         if (apiError.kind === 'not-found') {
-          this.forget();
+          this._customer.set(null);
         } else {
           this._error.set(apiError);
         }
@@ -66,22 +67,16 @@ export class CustomerSession {
     });
   }
 
+  /** The profile was just created or saved. */
   use(customer: CustomerResponse): void {
-    this._customerId.set(customer.id);
     this._customer.set(customer);
     this._error.set(null);
-    writeStored(STORAGE_KEY, String(customer.id));
   }
 
   forget(): void {
-    this._customerId.set(null);
+    this.request?.unsubscribe();
     this._customer.set(null);
+    this._loading.set(false);
     this._error.set(null);
-    writeStored(STORAGE_KEY, null);
   }
-}
-
-function parseId(raw: string | null): number | null {
-  const id = Number(raw);
-  return raw !== null && Number.isInteger(id) && id > 0 ? id : null;
 }

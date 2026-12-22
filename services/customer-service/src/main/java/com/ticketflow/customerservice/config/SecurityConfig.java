@@ -33,11 +33,16 @@ public class SecurityConfig {
                         // API documentation (step-07). Not routed by the gateway: direct service ports only.
                         .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",
                                 "/swagger-ui.html", "/swagger-ui/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/customers", "/api/v1/customers/").permitAll()
+                        // step-10: a profile belongs to an account, so creating one requires signing in.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/customers", "/api/v1/customers/")
+                        .hasAnyRole("CUSTOMER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/customers/me").hasAnyRole("CUSTOMER", "ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/customers/me").hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/customers/whoami",
                                 "/api/v1/customers/config-demo")
                         .authenticated()
+                        // Role check here; ownership (own profile, or any for ADMIN) is checked by CustomerService.
                         .requestMatchers(HttpMethod.GET, "/api/v1/customers/{id}")
                         .hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/customers/{id}")

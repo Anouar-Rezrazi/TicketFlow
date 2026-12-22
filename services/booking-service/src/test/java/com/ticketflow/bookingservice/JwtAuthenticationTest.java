@@ -1,6 +1,7 @@
 package com.ticketflow.bookingservice;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -11,11 +12,14 @@ import com.ticketflow.bookingservice.controllers.BookingController;
 import com.ticketflow.bookingservice.dto.BookingRequest;
 import com.ticketflow.bookingservice.entities.Booking;
 import com.ticketflow.bookingservice.service.BookingService;
+import com.ticketflow.bookingservice.service.Caller;
+import com.ticketflow.bookingservice.service.CurrentCustomer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -34,6 +38,9 @@ class JwtAuthenticationTest {
     @MockitoBean
     private BookingService bookingService;
 
+    @MockitoBean
+    private CurrentCustomer currentCustomer;
+
     @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", JWT::jwkSetUri);
@@ -50,7 +57,7 @@ class JwtAuthenticationTest {
     void acceptsValidJwt() throws Exception {
         Booking booking = new Booking(1L, 100L, 2);
         booking.confirm();
-        when(bookingService.get(1L)).thenReturn(booking);
+        when(bookingService.get(eq(1L), any(Caller.class))).thenReturn(booking);
         when(bookingService.getEventTitle(1L)).thenReturn("Concert");
 
         mockMvc.perform(get("/api/v1/bookings/1")
@@ -61,7 +68,7 @@ class JwtAuthenticationTest {
     @Test
     void customerCanCreateBooking() throws Exception {
         Booking booking = booking();
-        when(bookingService.create(any(BookingRequest.class), any())).thenReturn(booking);
+        when(bookingService.create(any(BookingRequest.class), any(), any())).thenReturn(booking);
         when(bookingService.getEventTitle(1L)).thenReturn("Concert");
 
         mockMvc.perform(post("/api/v1/bookings")
@@ -76,7 +83,7 @@ class JwtAuthenticationTest {
     @Test
     void adminCanCreateBooking() throws Exception {
         Booking booking = booking();
-        when(bookingService.create(any(BookingRequest.class), any())).thenReturn(booking);
+        when(bookingService.create(any(BookingRequest.class), any(), any())).thenReturn(booking);
         when(bookingService.getEventTitle(1L)).thenReturn("Concert");
 
         mockMvc.perform(post("/api/v1/bookings")
@@ -127,7 +134,7 @@ class JwtAuthenticationTest {
     @Test
     void adminGetsCustomerAccess() throws Exception {
         Booking booking = booking();
-        when(bookingService.get(1L)).thenReturn(booking);
+        when(bookingService.get(eq(1L), any(Caller.class))).thenReturn(booking);
         when(bookingService.getEventTitle(1L)).thenReturn("Concert");
 
         mockMvc.perform(get("/api/v1/bookings/1")
@@ -136,10 +143,26 @@ class JwtAuthenticationTest {
     }
 
     @Test
-    void customerCanListBookings() throws Exception {
-        mockMvc.perform(get("/api/v1/bookings")
+    void customerCannotListOtherPeoplesBookings() throws Exception {
+        mockMvc.perform(get("/api/v1/bookings").param("customerId", "100")
+                        .header("Authorization", "Bearer " + JWT.validToken("CUSTOMER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void customerCanListTheirOwnBookings() throws Exception {
+        when(bookingService.listMine(any(Caller.class), eq(0), eq(20))).thenReturn(Page.empty());
+
+        mockMvc.perform(get("/api/v1/bookings/me")
                         .header("Authorization", "Bearer " + JWT.validToken("CUSTOMER")))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void organizerCannotConfirmABooking() throws Exception {
+        mockMvc.perform(post("/api/v1/bookings/1/confirm")
+                        .header("Authorization", "Bearer " + JWT.validToken("ORGANIZER")))
+                .andExpect(status().isForbidden());
     }
 
     @Test

@@ -3,10 +3,14 @@
   <h1>My bookings</h1>
 </header>
 
-@if (!session.hasProfile()) {
+@if (session.loading() && !session.hasProfile()) {
+  <tf-loading label="Loading your profile…" />
+} @else if (session.error(); as err) {
+  <tf-error-panel [error]="err" (retry)="session.refresh()" />
+} @else if (!session.hasProfile()) {
   <div class="empty">
-    <h2>No profile on this device</h2>
-    <p>Create a customer profile, or enter your customer number, to see your bookings.</p>
+    <h2>No customer profile yet</h2>
+    <p>Create your customer profile to book seats. Your bookings will show up here.</p>
     <a class="btn btn--primary" routerLink="/profile" [queryParams]="{ returnUrl: '/bookings' }">Go to profile</a>
   </div>
 } @else if (error(); as err) {

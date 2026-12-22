@@ -27,6 +27,10 @@ public class Customer {
 
     private String phone;
 
+    /** Keycloak user id ("sub" claim) of the account that owns this profile; null for older profiles. */
+    @Column(unique = true, length = 64)
+    private String keycloakId;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -48,10 +52,23 @@ public class Customer {
         this.phone = phone;
     }
 
+    /** Binds this profile to a Keycloak account. A profile never changes owner. */
+    public void linkTo(String keycloakId) {
+        if (this.keycloakId != null && !this.keycloakId.equals(keycloakId)) {
+            throw new IllegalStateException("Customer " + id + " already belongs to another account");
+        }
+        this.keycloakId = keycloakId;
+    }
+
+    public boolean isOwnedBy(String subject) {
+        return keycloakId != null && keycloakId.equals(subject);
+    }
+
     public Long getId() { return id; }
     public String getFirstName() { return firstName; }
     public String getLastName() { return lastName; }
     public String getEmail() { return email; }
     public String getPhone() { return phone; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getKeycloakId() { return keycloakId; }
 }

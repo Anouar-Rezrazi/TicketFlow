@@ -1,11 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CustomerResponse } from '../api/models';
 import { Auth } from '../auth/auth';
 import { CustomerSession } from './customer-session';
 
-const KEY = 'ticketflow.customerId';
 const alice: CustomerResponse = {
   id: 4,
   firstName: 'Alice',
@@ -16,63 +16,73 @@ const alice: CustomerResponse = {
 };
 
 describe('CustomerSession', () => {
+  const signedIn = signal(true);
+
+  function start(): { session: CustomerSession; http: HttpTestingController } {
+    const session = TestBed.inject(CustomerSession);
+    TestBed.tick(); // run the sign-in effect
+    return { session, http: TestBed.inject(HttpTestingController) };
+  }
+
   beforeEach(() => {
     localStorage.clear();
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
-    vi.spyOn(TestBed.inject(Auth), 'isLoggedIn').mockReturnValue(true);
+    signedIn.set(true);
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: Auth, useValue: { isLoggedIn: signedIn } }],
+    });
   });
 
-  it('does not call the API for a remembered profile while signed out', () => {
-    localStorage.setItem(KEY, '4');
-    vi.spyOn(TestBed.inject(Auth), 'isLoggedIn').mockReturnValue(false);
-    const session = TestBed.inject(CustomerSession);
-
-    TestBed.inject(HttpTestingController).expectNone('/api/v1/customers/4');
-    expect(session.customerId()).toBe(4);
-  });
-
-  it('starts without a profile and remembers the one it is given', () => {
-    const session = TestBed.inject(CustomerSession);
-    expect(session.hasProfile()).toBe(false);
-
-    session.use(alice);
-
-    expect(session.displayName()).toBe('Alice Martin');
-    expect(localStorage.getItem(KEY)).toBe('4');
-  });
-
-  it('reloads a remembered profile on start', () => {
-    localStorage.setItem(KEY, '4');
-    const session = TestBed.inject(CustomerSession);
-    TestBed.inject(HttpTestingController).expectOne('/api/v1/customers/4').flush(alice);
+  it('loads the signed-in account\'s own profile', () => {
+    const { session, http } = start();
+    http.expectOne('/api/v1/customers/me').flush(alice);
 
     expect(session.customer()).toEqual(alice);
+    expect(session.customerId()).toBe(4);
+    expect(session.displayName()).toBe('Alice Martin');
   });
 
-  it('forgets a remembered profile that customer-service no longer knows', () => {
-    localStorage.setItem(KEY, '4');
-    const session = TestBed.inject(CustomerSession);
-    TestBed.inject(HttpTestingController)
-      .expectOne('/api/v1/customers/4')
-      .flush({ status: 404, detail: 'Customer 4 not found' }, { status: 404, statusText: 'Not Found' });
+  it('does not call the API while signed out', () => {
+    signedIn.set(false);
+    const { session, http } = start();
+
+    http.expectNone('/api/v1/customers/me');
+    expect(session.hasProfile()).toBe(false);
+  });
+
+  it('treats "no profile yet" as an empty state, not an error', () => {
+    const { session, http } = start();
+    http
+      .expectOne('/api/v1/customers/me')
+      .flush({ status: 404, detail: 'No customer profile is linked to this account yet' }, { status: 404, statusText: 'Not Found' });
 
     expect(session.hasProfile()).toBe(false);
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(session.error()).toBeNull();
+    expect(session.loading()).toBe(false);
   });
 
-  it('keeps the profile but reports the error when the service is down', () => {
-    localStorage.setItem(KEY, '4');
-    const session = TestBed.inject(CustomerSession);
-    TestBed.inject(HttpTestingController)
-      .expectOne('/api/v1/customers/4')
-      .flush(null, { status: 503, statusText: 'Service Unavailable' });
+  it('reports the error when customer-service is down', () => {
+    const { session, http } = start();
+    http.expectOne('/api/v1/customers/me').flush(null, { status: 503, statusText: 'Service Unavailable' });
 
-    expect(session.hasProfile()).toBe(true);
     expect(session.error()?.kind).toBe('unavailable');
   });
 
-  it('ignores a corrupted stored id', () => {
-    localStorage.setItem(KEY, 'abc');
-    expect(TestBed.inject(CustomerSession).hasProfile()).toBe(false);
+  it('drops the profile when the user signs out', () => {
+    const { session, http } = start();
+    http.expectOne('/api/v1/customers/me').flush(alice);
+
+    signedIn.set(false);
+    TestBed.tick();
+
+    expect(session.hasProfile()).toBe(false);
+  });
+
+  it('no longer keeps a customer number on the device', () => {
+    localStorage.setItem('ticketflow.customerId', '4');
+    const { http } = start();
+    http.expectOne('/api/v1/customers/me').flush(alice);
+
+    expect(localStorage.getItem('ticketflow.customerId')).toBeNull();
+    http.expectNone('/api/v1/customers/4');
   });
 });

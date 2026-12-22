@@ -12,7 +12,7 @@ import { Loading } from '../../shared/loading';
 import { Pager } from '../../shared/pager';
 import { StatusBadge } from '../../shared/status-badge';
 
-/** RF-08: the customer's bookings, newest first. */
+/** RF-08: the signed-in account's bookings, newest first. */
 @Component({
   selector: 'tf-my-bookings',
   imports: [RouterLink, DatePipe, Loading, ErrorPanel, Pager, StatusBadge],
@@ -40,7 +40,7 @@ export class MyBookings {
     });
   }
 
-  protected load(page = this.page(), customerId = this.session.customerId()): void {
+  protected load(page = this.page(), customerId: number | null = this.session.customerId()): void {
     this.request?.unsubscribe();
     this.page.set(page);
     this.bookings.set([]);
@@ -51,7 +51,7 @@ export class MyBookings {
     }
     this.loading.set(true);
     this.request = this.api
-      .listByCustomer(customerId, page)
+      .mine(page)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {

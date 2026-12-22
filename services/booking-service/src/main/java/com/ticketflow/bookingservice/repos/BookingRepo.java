@@ -22,6 +22,8 @@ public interface BookingRepo extends JpaRepository<Booking, Long> {
 
     Page<Booking> findByEventId(Long eventId, Pageable pageable);
 
+    Page<Booking> findByOwnerId(String ownerId, Pageable pageable);
+
     /** The booking already created by this customer with this Idempotency-Key, if any. */
     Optional<Booking> findByCustomerIdAndIdempotencyKey(Long customerId, String idempotencyKey);
 

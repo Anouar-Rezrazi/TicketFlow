@@ -36,10 +36,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings/booked-seats").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings")
                         .hasAnyRole("CUSTOMER", "ADMIN")
+                        // Role checks here; ownership (own bookings, or all for ADMIN) is checked by BookingService.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/me")
+                        .hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings/{id}")
                         .hasAnyRole("CUSTOMER", "ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/{id}/confirm", "/api/v1/bookings/{id}/cancel")
                         .hasAnyRole("CUSTOMER", "ADMIN")
+                        // Listing any customer's or event's bookings is for administrators only (step-10).
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings")
+                        .hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt

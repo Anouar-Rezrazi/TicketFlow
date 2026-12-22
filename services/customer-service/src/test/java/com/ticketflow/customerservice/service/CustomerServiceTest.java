@@ -31,24 +31,42 @@ class CustomerServiceTest {
     private final CustomerRequest request =
             new CustomerRequest("John", "Doe", "  John@Example.com ", "+212600000000");
 
+    private final Caller alice = new Caller("alice-sub", "john@example.com", true, false);
+
     @Test
-    void createNormalizesEmailAndSaves() {
-        when(repo.existsByEmail("john@example.com")).thenReturn(false);
+    void createNormalizesEmailAndLinksTheProfileToTheAccount() {
+        when(repo.findByKeycloakId("alice-sub")).thenReturn(Optional.empty());
+        when(repo.findByEmail("john@example.com")).thenReturn(Optional.empty());
         when(repo.save(any(Customer.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Customer saved = service.create(request);
+        CustomerService.Registration registration = service.createFor(alice, request);
 
-        assertThat(saved.getEmail()).isEqualTo("john@example.com");
-        verify(repo).save(any(Customer.class));
+        assertThat(registration.created()).isTrue();
+        assertThat(registration.customer().getEmail()).isEqualTo("john@example.com");
+        assertThat(registration.customer().getKeycloakId()).isEqualTo("alice-sub");
     }
 
     @Test
-    void createRejectsDuplicateEmail() {
-        when(repo.existsByEmail("john@example.com")).thenReturn(true);
+    void createRejectsAnEmailOwnedByAnotherAccount() {
+        Customer someoneElse = new Customer("Jane", "Doe", "john@example.com", null);
+        someoneElse.linkTo("bob-sub");
+        when(repo.findByKeycloakId("alice-sub")).thenReturn(Optional.empty());
+        when(repo.findByEmail("john@example.com")).thenReturn(Optional.of(someoneElse));
 
-        assertThatThrownBy(() -> service.create(request))
+        assertThatThrownBy(() -> service.createFor(alice, request))
                 .isInstanceOf(DuplicateEmailException.class);
         verify(repo, never()).save(any());
+        assertThat(someoneElse.getKeycloakId()).isEqualTo("bob-sub");
+    }
+
+    @Test
+    void aProfileOfAnotherAccountLooksLikeItDoesNotExist() {
+        Customer bobs = new Customer("Bob", "Doe", "bob@example.com", null);
+        bobs.linkTo("bob-sub");
+        when(repo.findById(7L)).thenReturn(Optional.of(bobs));
+
+        assertThatThrownBy(() -> service.getFor(7L, alice)).isInstanceOf(CustomerNotFoundException.class);
+        assertThat(service.getFor(7L, new Caller("admin-sub", null, false, true))).isSameAs(bobs);
     }
 
     @Test

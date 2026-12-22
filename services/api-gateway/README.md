@@ -58,23 +58,22 @@ The following endpoints are public:
 - `GET /api/v1/events`
 - `GET /api/v1/events/venues`
 - `GET /api/v1/events/{id}`
-- `POST /api/v1/customers`
 - `GET /api/v1/bookings/booked-seats`
 
 Other configured API endpoints require a valid JWT:
 
-- `CUSTOMER` or `ADMIN` can read/update a customer profile and create/read/list bookings.
-- `ADMIN` can list and delete customers.
+- `CUSTOMER` or `ADMIN` can create, read and update a customer profile (`/api/v1/customers/me`) and
+  create, read, confirm and cancel bookings, and list their own (`/api/v1/bookings/me`).
+- `ADMIN` can list and delete customers, and list bookings by customer or event (`GET /api/v1/bookings`).
+
+The gateway checks roles only. *Whose* profile or booking it is (step-10 ownership) is checked by
+customer-service and booking-service, which know the owner of each record.
 - `ORGANIZER` or `ADMIN` can create/update/publish/close events.
 - An authenticated JWT without a realm role can access diagnostic endpoints such as
   `/api/v1/customers/whoami` and `/api/v1/customers/config-demo`.
 
 JWT validation is performed at the gateway and independently in each backend service.
 The gateway is therefore not the only security boundary.
-
-These role rules describe the Gateway authorization policy. Booking Service currently has a
-known discrepancy: its `GET /api/v1/bookings` endpoint also permits `ORGANIZER`, unlike the
-Gateway.
 
 This is the implemented Step 08 role policy; it does not claim that every future Cahier des
 Charges security requirement is complete.
@@ -102,18 +101,22 @@ Terminal 3:
 Open http://localhost:8761 and wait until `CUSTOMER-SERVICE` and `API-GATEWAY`
 are listed (up to ~30 s). Requests sent before that may answer 503.
 
-Call customer-service **through the gateway** (port 8080, not 8081). Registration is public:
+Call customer-service **through the gateway** (port 8080, not 8081). Every call below needs an access
+token. Sign in at http://localhost:4200 and copy it from the browser's session storage
+(`ticketflow.auth.tokens`), since `ticketflow-web` is a browser client that uses PKCE. The demo users'
+password is `KEYCLOAK_DEMO_PASSWORD` from `infra/.env`.
 
+As the demo user `customer`, create and read your own profile:
+
+    $env:TOKEN = '<access-token-of-customer>'
     curl.exe -i -X POST localhost:8080/api/v1/customers `
-      -H 'Content-Type: application/json' `
+      -H "Authorization: Bearer $env:TOKEN" -H 'Content-Type: application/json' `
       -d '{"firstName":"Sara","lastName":"Idrissi","email":"sara@example.com"}'
+    curl.exe -i localhost:8080/api/v1/customers/me -H "Authorization: Bearer $env:TOKEN"
 
-Set `TOKEN` to a valid Keycloak access token with the `ADMIN` realm role, then call the
-customer list. The demo user `admin` (password `KEYCLOAK_DEMO_PASSWORD` from `infra/.env`) has it;
-sign in at http://localhost:4200 and copy the token from the browser's session storage
-(`ticketflow.auth.tokens`), since `ticketflow-web` is a browser client that uses PKCE:
+As the demo user `admin`, list every customer:
 
-    $env:TOKEN = '<valid-access-token>'
+    $env:TOKEN = '<access-token-of-admin>'
     curl.exe -i localhost:8080/api/v1/customers `
       -H "Authorization: Bearer $env:TOKEN"
 

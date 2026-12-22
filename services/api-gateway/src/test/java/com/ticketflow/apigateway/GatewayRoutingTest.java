@@ -173,11 +173,27 @@ class GatewayRoutingTest {
     }
 
     @Test
-    void customerRegistrationDoesNotRequireAuthentication() throws Exception {
-        HttpResponse<String> response = post("/api/v1/customers", null);
+    void creatingACustomerProfileRequiresSigningIn() throws Exception {
+        assertThat(post("/api/v1/customers", null).statusCode()).isEqualTo(401);
 
+        HttpResponse<String> response = post("/api/v1/customers", jwt.validToken("CUSTOMER"));
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(lastBackendPath.get()).isEqualTo("/api/v1/customers");
+    }
+
+    @Test
+    void customerReachesTheirOwnProfileAndBookings() throws Exception {
+        assertThat(get("/api/v1/customers/me", jwt.validToken("CUSTOMER")).statusCode()).isEqualTo(200);
+        assertThat(lastBackendPath.get()).isEqualTo("/api/v1/customers/me");
+        assertThat(get("/api/v1/bookings/me", jwt.validToken("CUSTOMER")).statusCode()).isEqualTo(200);
+        assertThat(lastBackendPath.get()).isEqualTo("/api/v1/bookings/me");
+        assertThat(get("/api/v1/customers/me", jwt.validToken("ORGANIZER")).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void onlyAnAdministratorListsBookingsByCustomerOrEvent() throws Exception {
+        assertThat(get("/api/v1/bookings?customerId=1", jwt.validToken("CUSTOMER")).statusCode()).isEqualTo(403);
+        assertThat(get("/api/v1/bookings?customerId=1", jwt.validToken("ADMIN")).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -269,9 +285,10 @@ class GatewayRoutingTest {
     }
 
     @Test
-    void customerCanListBookings() throws Exception {
+    void customerCannotListBookingsByCustomerOrEvent() throws Exception {
+        // step-10: a customer lists their own bookings with GET /api/v1/bookings/me instead.
         assertThat(get("/api/v1/bookings", jwt.validToken("CUSTOMER")).statusCode())
-                .isEqualTo(200);
+                .isEqualTo(403);
     }
 
     @Test

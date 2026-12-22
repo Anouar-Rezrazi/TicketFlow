@@ -57,24 +57,36 @@ describe('API clients (gateway contracts)', () => {
     expect(http.expectOne('/api/v1/events/admin/7').request.method).toBe('GET');
   });
 
-  it('posts a BookingRequest and lists bookings by customer', () => {
+  it('posts a BookingRequest and lists the signed-in account\'s bookings', () => {
     const api = TestBed.inject(BookingsApi);
-    api.create({ eventId: 3, customerId: 9, seats: 2 }).subscribe();
-    api.listByCustomer(9).subscribe();
+    api.create({ eventId: 3, seats: 2 }).subscribe();
+    api.mine(1).subscribe();
 
     const create = http.expectOne('/api/v1/bookings');
     expect(create.request.method).toBe('POST');
-    expect(create.request.body).toEqual({ eventId: 3, customerId: 9, seats: 2 });
-    expect(http.expectOne((r) => r.url === '/api/v1/bookings' && r.params.get('customerId') === '9')).toBeTruthy();
+    expect(create.request.body).toEqual({ eventId: 3, seats: 2 });
+    expect(http.expectOne((r) => r.url === '/api/v1/bookings/me' && r.params.get('page') === '1')).toBeTruthy();
+  });
+
+  it('reads and changes only the signed-in account\'s profile', () => {
+    const api = TestBed.inject(CustomersApi);
+    const details = { firstName: 'A', lastName: 'B', email: 'a@b.c', phone: null };
+    api.me().subscribe();
+    api.updateMe(details).subscribe();
+    api.create(details).subscribe();
+
+    expect(http.expectOne((r) => r.method === 'GET' && r.url === '/api/v1/customers/me')).toBeTruthy();
+    expect(http.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/customers/me')).toBeTruthy();
+    expect(http.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/customers')).toBeTruthy();
   });
 
   it('tags each request with its own correlation id', () => {
-    const api = TestBed.inject(CustomersApi);
+    const api = TestBed.inject(BookingsApi);
     api.get(1).subscribe();
     api.get(2).subscribe();
 
-    const first = http.expectOne('/api/v1/customers/1').request.headers.get(CORRELATION_HEADER);
-    const second = http.expectOne('/api/v1/customers/2').request.headers.get(CORRELATION_HEADER);
+    const first = http.expectOne('/api/v1/bookings/1').request.headers.get(CORRELATION_HEADER);
+    const second = http.expectOne('/api/v1/bookings/2').request.headers.get(CORRELATION_HEADER);
     expect(first).toBeTruthy();
     expect(second).toBeTruthy();
     expect(first).not.toBe(second);

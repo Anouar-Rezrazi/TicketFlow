@@ -18,10 +18,10 @@ It also shows a small **life cycle** (state machine) enforced by the domain obje
 | Method | Path | Description |
 |---|---|---|
 | POST | `/api/v1/events` | Create an event (201 + Location), always as a `DRAFT` |
-| GET | `/api/v1/events` | Public catalog: **PUBLISHED** events only, ordered by date. Optional `?q=` (text) and `?venue=` filters. Paginated: `?page=0&size=20` (size max 100) |
-| GET | `/api/v1/events/venues` | Venues that have published events |
-| GET | `/api/v1/events/{id}` | Public detail. A `DRAFT` answers 404, as if it did not exist |
-| GET | `/api/v1/events/admin/{id}` | Get one event whatever its status (back-office and `booking-service`) |
+| GET | `/api/v1/events` | Public catalog: **PUBLISHED** events that have not started yet, ordered by date. Optional `?q=` (text) and `?venue=` filters. Paginated: `?page=0&size=20` (size max 100) |
+| GET | `/api/v1/events/venues` | Venues of the events the catalog lists |
+| GET | `/api/v1/events/{id}` | Public detail (also of a started or closed event). A `DRAFT` answers 404, as if it did not exist |
+| GET | `/api/v1/events/admin/{id}` | Get one event whatever its status (back-office) |
 | PUT | `/api/v1/events/{id}` | Update an event |
 | POST | `/api/v1/events/{id}/publish` | `DRAFT -> PUBLISHED` |
 | POST | `/api/v1/events/{id}/close` | `PUBLISHED -> CLOSED` |
@@ -34,11 +34,17 @@ Business rules:
 - Once `PUBLISHED`, the capacity can grow but never be lowered: seats may already be sold, and the
   booking service (a later step) owns that count.
 - An invalid transition (publish twice, close a draft...) answers **409**.
+- A draft whose start time has passed cannot be published (**409**).
+- Nothing closes an event when it starts: it simply leaves the catalog, and `booking-service` refuses
+  bookings for it. Its page stays readable by its id.
 
 Errors follow RFC 9457 (`ProblemDetail`): 400 validation, 404 not found, 409 invalid state.
 
-> There is no security yet: anyone can call `/api/v1/events/admin/{id}` and the write endpoints.
-> Access control arrives in `step-08-security`.
+## Security
+The service is a JWT resource server (Keycloak realm `ticketflow`, audience `ticketflow-api`), so it checks
+tokens itself even behind the gateway:
+- public: `GET /api/v1/events`, `/api/v1/events/venues`, `/api/v1/events/{id}`, health, OpenAPI docs;
+- `ORGANIZER` or `ADMIN`: create, update, publish, close, and `GET /api/v1/events/admin/{id}`.
 
 ## API contract (OpenAPI)
 With the service running: interactive documentation at http://localhost:8082/swagger-ui.html, raw contract at
@@ -71,13 +77,16 @@ Optional: start the registry first (`./mvnw -pl services/discovery-server spring
 
     ./mvnw -pl services/event-service spring-boot:run
 
-Create, publish and list an event (replace the date by a future one):
+Create, publish and list an event (replace the date by a future one). Writing needs an `ORGANIZER` or
+`ADMIN` access token: sign in at http://localhost:4200 as `organizer` and copy `accessToken` from the
+browser's session storage (`ticketflow.auth.tokens`).
 
+    TOKEN=<access-token>
     curl -i -X POST localhost:8082/api/v1/events \
-      -H 'Content-Type: application/json' \
+      -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
       -d '{"title":"Gnawa Festival","venue":"Essaouira","startsAt":"2030-06-20T20:00:00Z","price":250.00,"capacity":500}'
 
-    curl -i -X POST localhost:8082/api/v1/events/1/publish
+    curl -i -X POST localhost:8082/api/v1/events/1/publish -H "Authorization: Bearer $TOKEN"
     curl localhost:8082/api/v1/events
 
 ## Through the gateway
@@ -88,7 +97,7 @@ With discovery-server, event-service and api-gateway running, wait about 30 s an
 The explicit `/api/v1/events/**` route targets `lb://event-service`, resolved through Eureka.
 
 ## Run with Docker
-Copy `infra/.env.example` to `infra/.env` and set `POSTGRES_PASSWORD`, then run:
+Copy `infra/.env.example` to `infra/.env` and fill in its values, then run:
 
     docker compose --env-file infra/.env -f infra/docker-compose.yml up --build event-service
 

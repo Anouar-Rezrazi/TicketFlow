@@ -18,6 +18,7 @@ import com.ticketflow.bookingservice.exceptions.EventServiceUnavailableException
 import com.ticketflow.bookingservice.exceptions.IdempotencyKeyReusedException;
 import com.ticketflow.bookingservice.exceptions.NotEnoughSeatsException;
 import com.ticketflow.bookingservice.service.BookingService;
+import com.ticketflow.bookingservice.service.CurrentCustomer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +46,9 @@ class BookingControllerTest {
     @MockitoBean
     BookingService service;
 
+    @MockitoBean
+    CurrentCustomer currentCustomer;
+
     @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", JWT::jwkSetUri);
@@ -65,7 +69,7 @@ class BookingControllerTest {
     void createBookingReturns201() throws Exception {
         Booking booking = new Booking(1L, 100L, 2);
         booking.confirm();
-        when(service.create(any(BookingRequest.class), any())).thenReturn(booking);
+        when(service.create(any(BookingRequest.class), any(), any())).thenReturn(booking);
         when(service.getEventTitle(1L)).thenReturn("Concert");
 
         mockMvc.perform(authenticated(post("/api/v1/bookings")
@@ -83,7 +87,7 @@ class BookingControllerTest {
     /** TP5: when event-service is down, booking returns 503. */
     @Test
     void returns503WhenEventServiceIsDown() throws Exception {
-        when(service.create(any(BookingRequest.class), any()))
+        when(service.create(any(BookingRequest.class), any(), any()))
                 .thenThrow(new EventServiceUnavailableException());
 
         mockMvc.perform(authenticated(post("/api/v1/bookings")
@@ -97,7 +101,7 @@ class BookingControllerTest {
     @Test
     void passesTheIdempotencyKeyHeaderToTheService() throws Exception {
         Booking booking = new Booking(1L, 100L, 2);
-        when(service.create(any(BookingRequest.class), eq("key-123"))).thenReturn(booking);
+        when(service.create(any(BookingRequest.class), eq("key-123"), any())).thenReturn(booking);
 
         mockMvc.perform(authenticated(post("/api/v1/bookings")
                         .header("Idempotency-Key", "key-123")
@@ -111,7 +115,7 @@ class BookingControllerTest {
 
     @Test
     void returns409WhenSoldOut() throws Exception {
-        when(service.create(any(BookingRequest.class), any())).thenThrow(new NotEnoughSeatsException(1L, 2));
+        when(service.create(any(BookingRequest.class), any(), any())).thenThrow(new NotEnoughSeatsException(1L, 2));
 
         mockMvc.perform(authenticated(post("/api/v1/bookings")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -124,7 +128,7 @@ class BookingControllerTest {
 
     @Test
     void returns422WhenAnIdempotencyKeyIsReusedForAnotherRequest() throws Exception {
-        when(service.create(any(BookingRequest.class), any())).thenThrow(new IdempotencyKeyReusedException("k"));
+        when(service.create(any(BookingRequest.class), any(), any())).thenThrow(new IdempotencyKeyReusedException("k"));
 
         mockMvc.perform(authenticated(post("/api/v1/bookings")
                         .header("Idempotency-Key", "k")
@@ -137,7 +141,7 @@ class BookingControllerTest {
 
     @Test
     void returns410WhenConfirmingAnExpiredHold() throws Exception {
-        when(service.confirm(5L)).thenThrow(new BookingExpiredException(5L));
+        when(service.confirm(eq(5L), any())).thenThrow(new BookingExpiredException(5L));
 
         mockMvc.perform(authenticated(post("/api/v1/bookings/5/confirm")))
                 .andExpect(status().isGone());
@@ -145,7 +149,7 @@ class BookingControllerTest {
 
     @Test
     void returns404ForUnknownBooking() throws Exception {
-        when(service.get(999L)).thenThrow(
+        when(service.get(eq(999L), any())).thenThrow(
                 new com.ticketflow.bookingservice.exceptions.BookingNotFoundException(999L));
 
         mockMvc.perform(authenticated(get("/api/v1/bookings/999")))

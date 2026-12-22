@@ -81,6 +81,14 @@ public class BookingService {
      * @param idempotencyKey value of the Idempotency-Key header, or null
      */
     public Booking create(BookingRequest request, String idempotencyKey) {
+        return create(request, idempotencyKey, null);
+    }
+
+    /**
+     * Same as {@link #create(BookingRequest, String)}, for the account {@code ownerId} (step-10).
+     * {@code request.customerId()} must already be that account's profile (see {@link CurrentCustomer}).
+     */
+    public Booking create(BookingRequest request, String idempotencyKey, String ownerId) {
         // 1) Fast path: a retry of a request that already succeeded.
         Optional<Booking> replay = findReplay(request, idempotencyKey);
         if (replay.isPresent()) {
@@ -122,7 +130,8 @@ public class BookingService {
         }
 
         Instant expiresAt = clock.instant().plus(holdTtl);
-        Booking booking = new Booking(request.eventId(), request.customerId(), request.seats(), expiresAt, idempotencyKey);
+        Booking booking = new Booking(request.eventId(), request.customerId(), request.seats(), expiresAt, idempotencyKey,
+                ownerId);
         return repo.save(booking);
     }
 
@@ -147,7 +156,13 @@ public class BookingService {
      */
     @Transactional(noRollbackFor = BookingExpiredException.class)
     public Booking confirm(Long id) {
-        Booking booking = repo.findByIdForUpdate(id).orElseThrow(() -> new BookingNotFoundException(id));
+        return confirm(id, null);
+    }
+
+    /** {@link #confirm(Long)} for its owner or an administrator only; anyone else gets 404. */
+    @Transactional(noRollbackFor = BookingExpiredException.class)
+    public Booking confirm(Long id, Caller caller) {
+        Booking booking = lockVisible(id, caller);
         if (booking.getStatus() == BookingStatus.CONFIRMED) {
             return booking; // idempotent
         }
@@ -164,7 +179,12 @@ public class BookingService {
 
     /** Cancels a PENDING or CONFIRMED booking and gives its seats back. Cancelling twice is harmless. */
     public Booking cancel(Long id) {
-        Booking booking = repo.findByIdForUpdate(id).orElseThrow(() -> new BookingNotFoundException(id));
+        return cancel(id, null);
+    }
+
+    /** {@link #cancel(Long)} for its owner or an administrator only; anyone else gets 404. */
+    public Booking cancel(Long id, Caller caller) {
+        Booking booking = lockVisible(id, caller);
         if (booking.getStatus() == BookingStatus.CANCELLED) {
             return booking; // idempotent
         }
@@ -204,6 +224,34 @@ public class BookingService {
     @Transactional(readOnly = true)
     public Booking get(Long id) {
         return repo.findById(id).orElseThrow(() -> new BookingNotFoundException(id));
+    }
+
+    /**
+     * One booking, if the caller made it or is an administrator. Someone else's booking is reported
+     * as not found (404), so its existence is not revealed.
+     */
+    @Transactional(readOnly = true)
+    public Booking get(Long id, Caller caller) {
+        return checkVisible(get(id), caller);
+    }
+
+    /** The bookings made by the signed-in account, newest first. */
+    @Transactional(readOnly = true)
+    public Page<Booking> listMine(Caller caller, int page, int size) {
+        return repo.findByOwnerId(caller.subject(), PageRequest.of(page, size, NEWEST_FIRST));
+    }
+
+    private Booking lockVisible(Long id, Caller caller) {
+        Booking booking = repo.findByIdForUpdate(id).orElseThrow(() -> new BookingNotFoundException(id));
+        return checkVisible(booking, caller);
+    }
+
+    /** A null caller is an internal call (tests, jobs): no ownership check. */
+    private static Booking checkVisible(Booking booking, Caller caller) {
+        if (caller != null && !caller.admin() && !booking.isOwnedBy(caller.subject())) {
+            throw new BookingNotFoundException(booking.getId());
+        }
+        return booking;
     }
 
     @Transactional(readOnly = true)

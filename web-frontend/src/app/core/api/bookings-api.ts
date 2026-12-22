@@ -42,10 +42,10 @@ export class BookingsApi {
     return this.http.post<BookingResponse>(`${this.base}/${id}/cancel`, null);
   }
 
-  /** One page of the customer's bookings, newest first. */
-  listByCustomer(customerId: number, page = 0, size = 20) {
-    return this.http.get<Page<BookingResponse>>(this.base, {
-      params: new HttpParams().set('customerId', customerId).set('page', page).set('size', size),
+  /** One page of the signed-in account's bookings, newest first. */
+  mine(page = 0, size = 20) {
+    return this.http.get<Page<BookingResponse>>(`${this.base}/me`, {
+      params: new HttpParams().set('page', page).set('size', size),
     });
   }
 

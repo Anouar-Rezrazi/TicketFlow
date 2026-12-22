@@ -2,6 +2,7 @@ package com.ticketflow.customerservice;
 
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -14,6 +15,7 @@ import com.ticketflow.customerservice.controllers.CustomerController;
 import com.ticketflow.customerservice.controllers.InstanceController;
 import com.ticketflow.customerservice.dto.CustomerRequest;
 import com.ticketflow.customerservice.entities.Customer;
+import com.ticketflow.customerservice.service.Caller;
 import com.ticketflow.customerservice.service.CustomerService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -54,7 +56,7 @@ class JwtAuthenticationTest {
 
     @Test
     void acceptsValidJwt() throws Exception {
-        when(customerService.get(1L)).thenReturn(customer());
+        when(customerService.getFor(eq(1L), any(Caller.class))).thenReturn(customer());
 
         mockMvc.perform(get("/api/v1/customers/1")
                         .header("Authorization", "Bearer " + JWT.validToken()))
@@ -77,7 +79,7 @@ class JwtAuthenticationTest {
 
     @Test
     void adminGetsCustomerAccess() throws Exception {
-        when(customerService.get(1L)).thenReturn(customer());
+        when(customerService.getFor(eq(1L), any(Caller.class))).thenReturn(customer());
 
         mockMvc.perform(get("/api/v1/customers/1")
                         .header("Authorization", "Bearer " + JWT.validToken("ADMIN")))
@@ -86,7 +88,7 @@ class JwtAuthenticationTest {
 
     @Test
     void customerCanUpdateCustomer() throws Exception {
-        when(customerService.update(anyLong(), any(CustomerRequest.class))).thenReturn(customer());
+        when(customerService.updateFor(anyLong(), any(CustomerRequest.class), any(Caller.class))).thenReturn(customer());
 
         mockMvc.perform(put("/api/v1/customers/1")
                         .header("Authorization", "Bearer " + JWT.validToken("CUSTOMER"))
@@ -99,7 +101,7 @@ class JwtAuthenticationTest {
 
     @Test
     void adminCanUpdateCustomer() throws Exception {
-        when(customerService.update(anyLong(), any(CustomerRequest.class))).thenReturn(customer());
+        when(customerService.updateFor(anyLong(), any(CustomerRequest.class), any(Caller.class))).thenReturn(customer());
 
         mockMvc.perform(put("/api/v1/customers/1")
                         .header("Authorization", "Bearer " + JWT.validToken("ADMIN"))
@@ -141,10 +143,42 @@ class JwtAuthenticationTest {
     }
 
     @Test
-    void registrationIsPublic() throws Exception {
-        when(customerService.create(any(CustomerRequest.class))).thenReturn(customer());
+    void registrationRequiresSigningIn() throws Exception {
+        mockMvc.perform(post("/api/v1/customers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"John","lastName":"Doe","email":"john@example.com","phone":"+212600000000"}
+                                """))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void organizerCannotCreateACustomerProfile() throws Exception {
+        mockMvc.perform(post("/api/v1/customers")
+                        .header("Authorization", "Bearer " + JWT.validToken("ORGANIZER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"John","lastName":"Doe","email":"john@example.com","phone":"+212600000000"}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void customerCanReadTheirOwnProfile() throws Exception {
+        when(customerService.me(any(Caller.class))).thenReturn(customer());
+
+        mockMvc.perform(get("/api/v1/customers/me")
+                        .header("Authorization", "Bearer " + JWT.validToken("CUSTOMER")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void customerCanRegister() throws Exception {
+        when(customerService.createFor(any(Caller.class), any(CustomerRequest.class)))
+                .thenReturn(new CustomerService.Registration(customer(), true));
 
         mockMvc.perform(post("/api/v1/customers")
+                        .header("Authorization", "Bearer " + JWT.validToken("CUSTOMER"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"firstName":"John","lastName":"Doe","email":"john@example.com","phone":"+212600000000"}

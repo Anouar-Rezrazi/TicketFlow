@@ -60,7 +60,8 @@ export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
 
 export interface BookingRequest {
   eventId: number;
-  customerId: number;
+  /** Optional: booking-service books for the signed-in account's own profile. */
+  customerId?: number;
   seats: number;
 }
 

@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -66,8 +67,8 @@ class BookingInventoryTest {
     void freshEvent() {
         bookings.deleteAll();
         inventory.deleteAll();
-        when(eventClient.getEvent(anyLong())).thenReturn(new EventResponse(EVENT_ID, "Concert", "Casablanca",
-                Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), CAPACITY, "PUBLISHED"));
+        when(eventClient.findEvent(anyLong())).thenReturn(Optional.of(new EventResponse(EVENT_ID, "Concert", "Casablanca",
+                Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), CAPACITY, "PUBLISHED")));
     }
 
     @Test

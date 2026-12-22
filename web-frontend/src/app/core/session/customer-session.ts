@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { ApiError, toApiError } from '../api/api-error';
 import { CustomersApi } from '../api/customers-api';
+import { Auth } from '../auth/auth';
 import { CustomerResponse } from '../api/models';
 import { readStored, writeStored } from '../storage';
 
@@ -9,13 +10,14 @@ const STORAGE_KEY = 'ticketflow.customerId';
 /**
  * The customer this browser acts for.
  *
- * TicketFlow has no authentication yet (Keycloak arrives at step-08), so the app simply
- * remembers a customer id on this device. This is a convenience, not access control:
- * anyone who knows an id can use it until the services check identities server-side.
+ * Signing in (Keycloak) proves who the user is, but the customer profile is not bound to the
+ * Keycloak account yet (step-10): the app still remembers the customer id on this device.
+ * The services require a signed-in user with the CUSTOMER role, not the owner of the profile.
  */
 @Injectable({ providedIn: 'root' })
 export class CustomerSession {
   private readonly api = inject(CustomersApi);
+  private readonly auth = inject(Auth);
 
   private readonly _customerId = signal<number | null>(parseId(readStored(STORAGE_KEY)));
   private readonly _customer = signal<CustomerResponse | null>(null);
@@ -33,7 +35,8 @@ export class CustomerSession {
   });
 
   constructor() {
-    if (this._customerId() !== null) {
+    // Reading a profile needs a token: without one it would only produce a 401.
+    if (this._customerId() !== null && this.auth.isLoggedIn()) {
       this.refresh();
     }
   }

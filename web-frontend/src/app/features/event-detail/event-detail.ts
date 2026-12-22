@@ -7,6 +7,7 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { BookingsApi, newIdempotencyKey } from '../../core/api/bookings-api';
 import { EventsApi } from '../../core/api/events-api';
 import { EventResponse } from '../../core/api/models';
+import { Auth } from '../../core/auth/auth';
 import { CustomerSession } from '../../core/session/customer-session';
 import { ErrorPanel } from '../../shared/error-panel';
 import { Loading } from '../../shared/loading';
@@ -26,6 +27,7 @@ export class EventDetail {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly session = inject(CustomerSession);
+  protected readonly auth = inject(Auth);
   private requests = new Subscription();
 
   /** Route parameter :id (component input binding). */

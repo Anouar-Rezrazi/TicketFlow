@@ -73,7 +73,7 @@ public class BookingService {
      * <ol>
      *   <li><b>Idempotency</b>: if this customer already sent this Idempotency-Key, the booking created
      *       the first time is returned and nothing new is created.</li>
-     *   <li>The event must exist and be PUBLISHED (OpenFeign, TP4); 503 if event-service is down (TP5).</li>
+     *   <li>The event must be public, PUBLISHED and not started yet (OpenFeign, TP4); 503 if event-service is down (TP5).</li>
      *   <li><b>Atomic inventory</b>: the seats are taken by one conditional UPDATE, so two customers can
      *       never both get the last seat and the stock never goes negative.</li>
      * </ol>
@@ -88,13 +88,21 @@ public class BookingService {
         }
 
         // 2) The event must be bookable.
-        EventResponse event = eventClient.getEvent(request.eventId());
-        if (event == null) { // TP5: fallback when event-service is unreachable or the circuit is open
+        Optional<EventResponse> found = eventClient.findEvent(request.eventId());
+        if (found == null) { // TP5: fallback when event-service is unreachable or the circuit is open
             throw new EventServiceUnavailableException();
         }
+        // TP4: a draft and an unknown id look the same from here (404 on the public endpoint),
+        // so neither is revealed to the caller.
+        EventResponse event = found.orElseThrow(() -> new EventNotAvailableException(
+                "Event " + request.eventId() + " is not available for booking"));
         if (!"PUBLISHED".equals(event.status())) {
             throw new EventNotAvailableException(
                     "Event " + request.eventId() + " is not available for booking (status: " + event.status() + ")");
+        }
+        // Nothing closes an event when it starts, so the date is checked here too.
+        if (event.startsAt() != null && !event.startsAt().isAfter(Instant.now())) {
+            throw new EventNotAvailableException("Event " + request.eventId() + " has already started");
         }
 
         // 3) Lock this event's stock row until commit (created on the first booking of the event).
@@ -219,7 +227,7 @@ public class BookingService {
      * is unreachable (graceful degradation — TP5).
      */
     public String getEventTitle(Long eventId) {
-        EventResponse event = eventClient.getEvent(eventId);
-        return event != null ? event.title() : null;
+        Optional<EventResponse> found = eventClient.findEvent(eventId);
+        return found == null ? null : found.map(EventResponse::title).orElse(null);
     }
 }

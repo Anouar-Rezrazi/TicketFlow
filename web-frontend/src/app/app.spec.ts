@@ -3,10 +3,12 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { App } from './app';
+import { Auth } from './core/auth/auth';
 
 describe('App shell', () => {
   beforeEach(async () => {
     localStorage.clear();
+    sessionStorage.clear();
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -20,13 +22,29 @@ describe('App shell', () => {
 
     expect(el.querySelector('.brand__name')?.textContent).toContain('TicketFlow');
     const links = [...el.querySelectorAll('nav[aria-label="Main"] a')].map((a) => a.textContent?.trim());
-    expect(links).toEqual(['Events', 'My bookings', 'Organise']);
+    expect(links).toEqual(['Events', 'My bookings']);
     expect(el.querySelector('.skip-link')?.getAttribute('href')).toBe('#main');
   });
 
-  it('invites a visitor without a profile to create one', async () => {
+  it('invites a signed-out visitor to sign in or create an account', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
-    expect((fixture.nativeElement as HTMLElement).querySelector('.account')?.textContent).toContain('Create profile');
+    const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.account-bar button')].map((b) => b.textContent?.trim());
+    expect(buttons).toEqual(['Create account', 'Sign in']);
+  });
+
+  it('shows the organiser link and a sign-out button to a signed-in organiser', async () => {
+    const auth = TestBed.inject(Auth);
+    vi.spyOn(auth, 'isLoggedIn').mockReturnValue(true);
+    vi.spyOn(auth, 'displayName').mockReturnValue('Olivia');
+    vi.spyOn(auth, 'hasAnyRole').mockReturnValue(true);
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const links = [...el.querySelectorAll('nav[aria-label="Main"] a')].map((a) => a.textContent?.trim());
+    expect(links).toEqual(['Events', 'My bookings', 'Organise']);
+    expect(el.querySelector('.account')?.textContent).toContain('Olivia');
+    expect(el.querySelector('.account-bar button')?.textContent?.trim()).toBe('Sign out');
   });
 });

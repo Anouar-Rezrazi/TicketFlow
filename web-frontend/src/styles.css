@@ -245,6 +245,12 @@ main:focus {
   max-width: 14rem;
 }
 
+.account-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .account__name {
   overflow: hidden;
   text-overflow: ellipsis;

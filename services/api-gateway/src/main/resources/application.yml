@@ -7,6 +7,12 @@ spring:
   config:
     # Central configuration (step-05). "optional:" = start anyway if the Config Server is down.
     import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:8180/realms/ticketflow}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8180/realms/ticketflow/protocol/openid-connect/certs}
   cloud:
     gateway:
       server:
@@ -31,6 +37,11 @@ spring:
                 - Path=/api/v1/bookings/**
           default-filters:
             - AddResponseHeader=X-Served-By, api-gateway
+
+ticketflow:
+  security:
+    jwt:
+      audience: ${JWT_AUDIENCE:ticketflow-api}
 
 eureka:
   client:

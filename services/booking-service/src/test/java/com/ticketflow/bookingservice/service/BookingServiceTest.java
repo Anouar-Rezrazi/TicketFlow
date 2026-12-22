@@ -53,6 +53,7 @@ class BookingServiceTest {
     BookingService service;
 
     private final BookingRequest request = new BookingRequest(1L, 100L, 2);
+    private static final String KEY = "key-1";
 
     @BeforeEach
     void setUp() {
@@ -64,14 +65,19 @@ class BookingServiceTest {
                 Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 500, "PUBLISHED");
     }
 
-    private EventResponse draftEvent() {
+    private EventResponse startedEvent() {
         return new EventResponse(1L, "Concert", "Casablanca",
-                Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 500, "DRAFT");
+                Instant.now().minus(5, ChronoUnit.MINUTES), new BigDecimal("150.00"), 500, "PUBLISHED");
+    }
+
+    private EventResponse closedEvent() {
+        return new EventResponse(1L, "Concert", "Casablanca",
+                Instant.now().plus(30, ChronoUnit.DAYS), new BigDecimal("150.00"), 500, "CLOSED");
     }
 
     @Test
     void createPlacesATemporaryHoldForAPublishedEvent() {
-        when(eventClient.getEvent(1L)).thenReturn(publishedEvent());
+        when(eventClient.findEvent(1L)).thenReturn(Optional.of(publishedEvent()));
         when(inventory.reserve(1L, 500, 2)).thenReturn(1);
         when(repo.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -86,7 +92,7 @@ class BookingServiceTest {
 
     @Test
     void refusesWhenTheAtomicReservationFindsNotEnoughSeats() {
-        when(eventClient.getEvent(1L)).thenReturn(publishedEvent());
+        when(eventClient.findEvent(1L)).thenReturn(Optional.of(publishedEvent()));
         when(inventory.reserve(1L, 500, 2)).thenReturn(0);
 
         assertThatThrownBy(() -> service.create(request)).isInstanceOf(NotEnoughSeatsException.class);
@@ -101,7 +107,7 @@ class BookingServiceTest {
         Booking replay = service.create(request, "key-1");
 
         assertThat(replay).isSameAs(first);
-        verify(eventClient, never()).getEvent(anyLong());
+        verify(eventClient, never()).findEvent(anyLong());
         verify(inventory, never()).reserve(anyLong(), anyInt(), anyInt());
         verify(repo, never()).save(any());
     }
@@ -163,19 +169,38 @@ class BookingServiceTest {
     }
 
     @Test
-    void rejectsBookingForDraftEvent() {
-        when(eventClient.getEvent(1L)).thenReturn(draftEvent());
+    void rejectsBookingForClosedEvent() {
+        when(eventClient.findEvent(1L)).thenReturn(Optional.of(closedEvent()));
 
-        assertThatThrownBy(() -> service.create(request))
+        assertThatThrownBy(() -> service.create(request, KEY))
                 .isInstanceOf(EventNotAvailableException.class);
+    }
+
+    @Test
+    void rejectsBookingForAnEventThatHasStarted() {
+        when(eventClient.findEvent(1L)).thenReturn(Optional.of(startedEvent()));
+
+        assertThatThrownBy(() -> service.create(request, KEY))
+                .isInstanceOf(EventNotAvailableException.class)
+                .hasMessage("Event 1 has already started");
     }
 
     /** TP5: when event-service is down, the fallback returns null → 503. */
     @Test
     void throwsWhenEventServiceIsUnavailable() {
-        when(eventClient.getEvent(1L)).thenReturn(null);
+        when(eventClient.findEvent(1L)).thenReturn(null);
 
-        assertThatThrownBy(() -> service.create(request))
+        assertThatThrownBy(() -> service.create(request, KEY))
                 .isInstanceOf(EventServiceUnavailableException.class);
+    }
+
+    /** The public endpoint answers 404 for a draft or an unknown id: 409, never 503. */
+    @Test
+    void rejectsBookingForAnEventThatIsNotPublic() {
+        when(eventClient.findEvent(1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(request, KEY))
+                .isInstanceOf(EventNotAvailableException.class)
+                .hasMessage("Event 1 is not available for booking");
     }
 }

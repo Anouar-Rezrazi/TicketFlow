@@ -9,9 +9,15 @@ export interface AppConfig {
   apiBase: string;
   /** ISO 4217 code used to display event prices (the API sends amounts only). */
   currency: string;
+  /** Keycloak realm (OpenID Connect issuer) and the public client of this app. */
+  auth: { issuer: string; clientId: string };
 }
 
 export const APP_CONFIG = new InjectionToken<AppConfig>('APP_CONFIG', {
   providedIn: 'root',
-  factory: () => ({ apiBase: '/api/v1', currency: 'EUR' }),
+  factory: () => ({
+    apiBase: '/api/v1',
+    currency: 'EUR',
+    auth: { issuer: 'http://localhost:8180/realms/ticketflow', clientId: 'ticketflow-web' },
+  }),
 });

@@ -3,6 +3,8 @@ package com.ticketflow.eventservice.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -80,12 +82,26 @@ class EventServiceTest {
     }
 
     @Test
+    void anEventWhoseStartHasPassedCannotBePublished() {
+        Event event = new Event("Concert", "Live", "Casablanca",
+                Instant.now().minus(1, ChronoUnit.MINUTES), new BigDecimal("150.00"), 100);
+        when(repo.findById(1L)).thenReturn(Optional.of(event));
+
+        assertThatThrownBy(() -> service.publish(1L))
+                .hasMessage("An event that has already started cannot be published");
+        assertThat(event.getStatus()).isEqualTo(EventStatus.DRAFT);
+    }
+
+    @Test
     void searchTrimsTheFiltersAndEscapesLikeWildcards() {
-        when(repo.search(any(), any(), any(), any())).thenReturn(Page.empty());
+        when(repo.search(any(), any(), any(), any(), any())).thenReturn(Page.empty());
 
         service.searchPublished(" 50%_off! ", "  Rabat ", 2, 10);
 
-        verify(repo).search(EventStatus.PUBLISHED, "Rabat", "%50!%!_off!!%",
-                PageRequest.of(2, 10, Sort.by("startsAt", "id")));
+        // "now" is the current time, so events that have started are left out
+        Instant before = Instant.now();
+        verify(repo).search(eq(EventStatus.PUBLISHED),
+                argThat(now -> !now.isBefore(before.minusSeconds(5)) && !now.isAfter(Instant.now())),
+                eq("Rabat"), eq("%50!%!_off!!%"), eq(PageRequest.of(2, 10, Sort.by("startsAt", "id"))));
     }
 }

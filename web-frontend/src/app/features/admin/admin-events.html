@@ -8,8 +8,8 @@
 
 <div class="notice" data-tone="info">
   <div class="notice__body">
-    <p class="notice__title">Open to everyone for now</p>
-    <p>Organiser roles arrive with Keycloak (step 08). Until then these actions are not protected, so use this page in development only.</p>
+    <p class="notice__title">Organisers and administrators only</p>
+    <p>Any organiser can manage any event for now: events are not assigned to an organiser yet.</p>
   </div>
 </div>
 
@@ -71,7 +71,14 @@
             <td class="nowrap">{{ e.startsAt | date: 'd MMM y' }}, {{ e.startsAt | date: 'shortTime' }}</td>
             <td class="num">{{ e.price | price }}</td>
             <td class="num">{{ e.capacity }}</td>
-            <td><tf-status-badge [status]="e.status" /></td>
+            <td>
+              @if (e.status === 'PUBLISHED' && hasStarted(e)) {
+                <!-- Still PUBLISHED, but nobody can book it any more: the organiser may close it. -->
+                <span class="badge" data-tone="muted">Ended</span>
+              } @else {
+                <tf-status-badge [status]="e.status" />
+              }
+            </td>
             <td>
               <div class="table__actions">
                 @if (e.status !== 'CLOSED') {
